@@ -619,6 +619,36 @@ void handleRawUpload() {
   }
 }
 
+static inline void frameDotColor(uint16_t c, bool led, int subX, int subY, uint8_t &r, uint8_t &g, uint8_t &b) {
+  uint8_t cr = (uint8_t)(((c >> 11) & 31) * 255 / 31);
+  uint8_t cg = (uint8_t)(((c >> 5) & 63) * 255 / 63);
+  uint8_t cb = (uint8_t)((c & 31) * 255 / 31);
+  if (!led) { r = cr; g = cg; b = cb; return; }
+  r = 7; g = 10; b = 18;
+  if (subX >= 3 || subY >= 3) return;
+  if ((cr | cg | cb) == 0) {
+    if ((subX == 1 || subX == 2) && (subY == 1 || subY == 2)) { r = 19; g = 24; b = 38; }
+  } else if ((subX == 0 || subX == 2) && (subY == 0 || subY == 2)) {
+    r = (uint8_t)((cr * 3) >> 2); g = (uint8_t)((cg * 3) >> 2); b = (uint8_t)((cb * 3) >> 2);
+  } else {
+    r = cr; g = cg; b = cb;
+  }
+}
+
+static inline void putBE32(uint8_t *p, uint32_t v) {
+  p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16);
+  p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)v;
+}
+
+static uint32_t pngCrc32(const uint8_t *data, size_t len) {
+  uint32_t crc = 0xFFFFFFFFUL;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= data[i];
+    for (int k = 0; k < 8; k++) crc = (crc & 1UL) ? ((crc >> 1) ^ 0xEDB88320UL) : (crc >> 1);
+  }
+  return crc ^ 0xFFFFFFFFUL;
+}
+
 void setupWeb() {
   web.on("/", HTTP_GET, []() {
     web.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -678,6 +708,135 @@ void setupWeb() {
     web.setContentLength(len);
     web.send(200, "application/octet-stream", "");
     web.sendContent((const char*)dma->getFrontShadow(), len);
+  });
+  web.on("/api/frame.bmp", HTTP_GET, []() {
+    const uint16_t *fb = dma ? dma->getFrontShadow() : nullptr;
+    if (!fb) { web.send(503, "text/plain", "no framebuffer"); return; }
+    const bool led = (web.arg("led") != "0");
+    const int scale = 4;
+    const int w = PANEL_W * scale, h = PANEL_H * scale;
+    const size_t imgBytes = (size_t)w * h * 3;
+    const size_t totalBytes = 54 + imgBytes;
+    uint8_t *bmp = (uint8_t*)ps_malloc(totalBytes);
+    if (!bmp) { web.send(500, "text/plain", "oom"); return; }
+
+    memset(bmp, 0, 54);
+    bmp[0] = 'B'; bmp[1] = 'M';
+    bmp[2] = totalBytes & 0xFF; bmp[3] = (totalBytes >> 8) & 0xFF;
+    bmp[4] = (totalBytes >> 16) & 0xFF; bmp[5] = (totalBytes >> 24) & 0xFF;
+    bmp[10] = 54; bmp[14] = 40;
+    bmp[18] = w & 0xFF; bmp[19] = (w >> 8) & 0xFF;
+    bmp[22] = h & 0xFF; bmp[23] = (h >> 8) & 0xFF;
+    bmp[26] = 1; bmp[28] = 24;
+    bmp[34] = imgBytes & 0xFF; bmp[35] = (imgBytes >> 8) & 0xFF;
+    bmp[36] = (imgBytes >> 16) & 0xFF; bmp[37] = (imgBytes >> 24) & 0xFF;
+
+    for (int outY = 0; outY < h; outY++) {
+      int srcY = PANEL_H - 1 - (outY / scale);
+      int subY = (scale - 1) - (outY % scale);
+      const uint16_t *srcRow = fb + srcY * PANEL_W;
+      uint8_t *dst = bmp + 54 + (size_t)outY * w * 3;
+      for (int sx = 0; sx < PANEL_W; sx++) {
+        uint16_t c = srcRow[sx];
+        for (int subX = 0; subX < scale; subX++) {
+          uint8_t pr, pg, pb;
+          frameDotColor(c, led, subX, subY, pr, pg, pb);
+          *dst++ = pb; *dst++ = pg; *dst++ = pr;
+        }
+      }
+    }
+
+    web.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    web.setContentLength(totalBytes);
+    web.send(200, "image/bmp", "");
+    WiFiClient cl = web.client();
+    size_t sent = 0;
+    while (sent < totalBytes && cl.connected()) {
+      size_t n = min((size_t)4096, totalBytes - sent);
+      size_t wlen = cl.write(bmp + sent, n);
+      if (wlen == 0) break;
+      sent += wlen;
+    }
+    free(bmp);
+  });
+  web.on("/api/frame.png", HTTP_GET, []() {
+    const uint16_t *fb = dma ? dma->getFrontShadow() : nullptr;
+    if (!fb) { web.send(503, "text/plain", "no framebuffer"); return; }
+    const bool led = (web.arg("led") != "0");
+    const int scale = 4;
+    const int w = PANEL_W * scale, h = PANEL_H * scale;
+    const size_t rowBytes = 1 + (size_t)w * 3;          // 769
+    const size_t blkRows  = 64;
+    const size_t blkLen   = blkRows * rowBytes;         // 49216
+    const uint16_t nlen   = (uint16_t)(~blkLen);
+    const size_t idatLen  = 2 + 4 * (5 + blkLen) + 4;   // 196890
+    const size_t totalBytes = 8 + 25 + (12 + idatLen) + 12;
+    uint8_t *png = (uint8_t*)ps_malloc(totalBytes);
+    if (!png) { web.send(500, "text/plain", "oom"); return; }
+
+    uint8_t *p = png;
+    static const uint8_t sig[8] = { 0x89,'P','N','G',0x0D,0x0A,0x1A,0x0A };
+    memcpy(p, sig, 8); p += 8;
+
+    // IHDR chunk
+    putBE32(p, 13); p += 4;
+    uint8_t *ihdrType = p;
+    memcpy(p, "IHDR", 4); p += 4;
+    putBE32(p, (uint32_t)w); p += 4;
+    putBE32(p, (uint32_t)h); p += 4;
+    *p++ = 8; *p++ = 2; *p++ = 0; *p++ = 0; *p++ = 0;
+    putBE32(p, pngCrc32(ihdrType, 17)); p += 4;
+
+    // IDAT chunk (uncompressed DEFLATE stored blocks -> zero CPU/RAM overhead)
+    putBE32(p, (uint32_t)idatLen); p += 4;
+    uint8_t *idatType = p;
+    memcpy(p, "IDAT", 4); p += 4;
+    *p++ = 0x78; *p++ = 0x01;
+    uint32_t s1 = 1, s2 = 0;
+    for (int blk = 0; blk < 4; blk++) {
+      *p++ = (blk == 3) ? 0x01 : 0x00;
+      *p++ = (uint8_t)(blkLen & 0xFF);        *p++ = (uint8_t)((blkLen >> 8) & 0xFF);
+      *p++ = (uint8_t)(nlen & 0xFF);          *p++ = (uint8_t)((nlen >> 8) & 0xFF);
+      for (int r = 0; r < (int)blkRows; r++) {
+        int outY = blk * (int)blkRows + r;
+        int srcY = outY / scale;
+        int subY = outY % scale;
+        const uint16_t *srcRow = fb + srcY * PANEL_W;
+        *p++ = 0x00;
+        s2 += s1;
+        for (int sx = 0; sx < PANEL_W; sx++) {
+          uint16_t c = srcRow[sx];
+          for (int subX = 0; subX < scale; subX++) {
+            uint8_t pr, pg, pb;
+            frameDotColor(c, led, subX, subY, pr, pg, pb);
+            *p++ = pr; *p++ = pg; *p++ = pb;
+            s1 += pr; s2 += s1;
+            s1 += pg; s2 += s1;
+            s1 += pb; s2 += s1;
+          }
+        }
+        s1 %= 65521UL;
+        s2 %= 65521UL;
+      }
+    }
+    putBE32(p, (s2 << 16) | s1); p += 4;
+    putBE32(p, pngCrc32(idatType, 4 + idatLen)); p += 4;
+
+    static const uint8_t iend[12] = { 0,0,0,0,'I','E','N','D',0xAE,0x42,0x60,0x82 };
+    memcpy(p, iend, 12);
+
+    web.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    web.setContentLength(totalBytes);
+    web.send(200, "image/png", "");
+    WiFiClient cl = web.client();
+    size_t sent = 0;
+    while (sent < totalBytes && cl.connected()) {
+      size_t n = min((size_t)4096, totalBytes - sent);
+      size_t wlen = cl.write(png + sent, n);
+      if (wlen == 0) break;
+      sent += wlen;
+    }
+    free(png);
   });
   web.on("/api/msg", HTTP_POST, []() {
     ctlSendMsg(web.arg("t"), false);

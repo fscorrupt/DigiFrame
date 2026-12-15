@@ -25,10 +25,11 @@ A **64×64 HUB75 LED matrix smart display & Home Assistant status panel** runnin
 | NTP clock, weather icon & corner status dots | Priority alert with border, bell emoji & auto-TTL | Live progress bar for 3D printer, probes & transit | Animated GIF with crisp text overlay |
 
 ### Built-In Live Matrix Preview, PNG Screenshots & WebM Clips
-No more photographing LED matrices with camera glare: the dashboard (`http://digiframe.local`) mirrors the live **64×64 HUB75 framebuffer** (`GET /api/frame`, held in PSRAM with **0 bytes** of extra internal DRAM):
+No more photographing LED matrices with camera glare: the dashboard (`http://digiframe.local`) mirrors the live **64×64 HUB75 framebuffer** (`GET /api/frame`, held in PSRAM with **0 bytes** of extra internal DRAM) and also exposes a native **`256×256` LED-dot PNG endpoint (`GET /api/frame.png`)** so Home Assistant's **Generic Camera** can display the live matrix safely over HTTPS & in the mobile Companion App:
 - **▶ Live / ↻ Snap** — real-time browser mirror with toggleable **LED-dot look** or crisp square pixel grid
 - **📸 PNG** — one-click `512×512` PNG screenshot of whatever is currently on the panel
 - **🎬 Rec** — record live WebM video clips straight from the dashboard canvas
+- **📱 Home Assistant Live View (`GET /api/frame.png`)** — native `256×256` LED-dot PNG camera feed proxied cleanly into HA dashboards & mobile apps
 
 ---
 

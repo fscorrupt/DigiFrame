@@ -291,7 +291,9 @@ data:
 - **Live 64×64 RGB565 Image:**
   - `POST /api/raw?duration=30&caption=Cover&wake=1` with `8192` bytes raw RGB565 (multipart or binary body)
   - `POST /api/image` with JSON `{"rgb565_b64": "<base64 of 8192 bytes>", "duration": 30, "caption": "Front Door"}`
-- **Live Frame Capture (`GET /api/frame`):** Returns the currently visible 64×64 RGB565 frame (`8192` bytes) from PSRAM — also used by the Web UI's **Live Matrix Preview & Capture** (`Save PNG` / `Record WebM`).
+- **Live Frame Capture (`GET /api/frame` & `GET /api/frame.png`):**
+  - `GET /api/frame` returns the raw `64×64` RGB565 frame (`8192` bytes) from PSRAM for the Web UI's **Live Matrix Preview & Capture** (`Save PNG` / `Record WebM`).
+  - `GET /api/frame.png` renders a `256×256` LED-dot PNG directly in PSRAM (`?led=0` for solid pixels; `/api/frame.bmp` is also available) — ideal for adding DigiFrame as a **Generic Camera** (`Still Image URL: http://digiframe.local/api/frame.png`) in Home Assistant so the live display appears securely over HTTPS & in the HA mobile app.
 - **Web UI Backup & Restore (`GET /api/config/backup`, `POST /api/config/restore`):** Download and restore `/config.json` from the **System** tab, alongside **City Search** (`Display` tab) and **Check Update** against GitHub releases (`System` tab).
 
 ---
