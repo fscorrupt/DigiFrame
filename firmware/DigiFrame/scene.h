@@ -1032,16 +1032,24 @@ void renderClock() {
     dma->drawFastHLine(2, 17, secs, dma->color565(110, 55, 85));
   dma->drawPixel(2 + secs, 17, ((frameNo / 3) % 2) ? C_ACCENT : theme.seconds);
 
-  /* --- scene / calendar overlay (rows 19-44) ---
-     Ambient scene is drawn normally. Then, if HA calendar events exist, 
-     they are overlaid directly as transparent text near the top. */
+  /* --- scene / calendar / compact timer overlay (rows 19-44) --- */
+  bool timerRunning = haTimer.active && haTimerRemainingSec() >= 0;
   if (!isNightMode) {
     String calCheck;
-    if (getNextCalendarEvent(calCheck)) {
+    bool hasCal = getNextCalendarEvent(calCheck);
+    if (timerRunning) {
+      if (hasCal && haTimerRemainingSec() > 30 && ((millis() / 5000UL) % 2 == 1)) {
+        drawCalendarEventsOnScene(frameNo);
+      } else {
+        drawCompactTimerOverlay(frameNo);
+      }
+    } else if (hasCal) {
       drawCalendarEventsOnScene(frameNo);
     } else {
       drawAmbient();
     }
+  } else if (timerRunning && haTimer.showNight) {
+    drawCompactTimerOverlay(frameNo);
   }
 
   /* --- footer: date/temp block and the potted plant share the same

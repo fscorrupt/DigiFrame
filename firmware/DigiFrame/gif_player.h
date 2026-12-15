@@ -36,23 +36,14 @@ static int   gifOffX = 0, gifOffY = 0;       // top-left draw offset on panel
 static float gifScaleX = 1.0f, gifScaleY = 1.0f;  // > 1 means downscale
 static bool  gifNeedsScale = false;
 
-/* Persistent panel-space canvas (RGB565). AnimatedGIF renders frames
- * incrementally — each frame only touches the pixels that changed and
- * relies on the previous frame still being present. The HUB75 panel is
- * double-buffered, so decoding straight to the panel lands each new frame
- * on a buffer that is two frames stale (ghosting/tearing). Instead we
- * composite into this stable canvas — already centered and, for oversized
- * GIFs, downscaled into panel coordinates — then blit the whole thing to
- * the back buffer every frame so both DMA buffers hold a complete image.
- * A fixed panel-sized buffer (8 KB) is used so there is no per-GIF heap
- * allocation to fail (PSRAM may be unavailable / too fragmented). */
-static uint16_t gifCanvas[PANEL_W * PANEL_H];
+/* Persistent panel-space canvas (RGB565, allocated in PSRAM via initPsramGlobals()). */
 
 /* Decode one GIF scan line straight into the panel-space canvas, applying
  * the centering offset and (if needed) downscale as we go. Transparent
  * pixels keep whatever the previous frame left there — that's how
  * incremental GIF frames composite; disposal method 2 clears to background. */
 void GIFDraw(GIFDRAW *pDraw) {
+  if (!gifCanvas) return;
   uint16_t *pal = pDraw->pPalette;
   int srcY = pDraw->iY + pDraw->y;                // source (GIF canvas) row
   int w    = pDraw->iWidth;
@@ -86,6 +77,7 @@ void GIFDraw(GIFDRAW *pDraw) {
 /* Push the composited canvas onto the panel back buffer. Called once per
  * frame after playFrame() and before flipDMABuffer(). */
 void blitGifCanvas() {
+  if (!gifCanvas) return;
   for (int y = 0; y < PANEL_H; y++) {
     uint16_t *row = gifCanvas + y * PANEL_W;
     for (int x = 0; x < PANEL_W; x++) dma->drawPixel(x, y, row[x]);
@@ -93,20 +85,21 @@ void blitGifCanvas() {
 }
 
 bool openGif(const String &path, bool userPlay = false) {
-  if (gifOpen) { gif.close(); gifOpen = false; }
+  if (!gifPtr || !gifCanvas) return false;
+  if (gifOpen) { gifPtr->close(); gifOpen = false; }
   if (!LittleFS.exists(path)) return false;
-  if (gif.open(path.c_str(), GIFOpenFile, GIFCloseFile,
-               GIFReadFile, GIFSeekFile, GIFDraw)) {
+  if (gifPtr->open(path.c_str(), GIFOpenFile, GIFCloseFile,
+                   GIFReadFile, GIFSeekFile, GIFDraw)) {
     gifOpen = true;
     gifIsUserPlay = userPlay;
     currentGifPath = path;
 
     // Fresh panel-space canvas for this GIF
-    memset(gifCanvas, 0, sizeof(gifCanvas));
+    memset(gifCanvas, 0, GIF_CANVAS_BYTES);
 
     // Compute centering + scale-to-fit geometry
-    int cw = gif.getCanvasWidth();
-    int ch = gif.getCanvasHeight();
+    int cw = gifPtr->getCanvasWidth();
+    int ch = gifPtr->getCanvasHeight();
     if (cw <= 0) cw = PANEL_W;
     if (ch <= 0) ch = PANEL_H;
 
@@ -142,11 +135,11 @@ bool openGif(const String &path, bool userPlay = false) {
   }
   // open failed — surface the decoder's reason (e.g. GIF_TOO_WIDE for
   // oversized GIFs) instead of silently staying on the clock.
-  logLine("GIF open FAILED: " + path + " err=" + String(gif.getLastError()));
+  logLine("GIF open FAILED: " + path + " err=" + String(gifPtr->getLastError()));
   return false;
 }
 void closeGif() {
-  if (gifOpen) { gif.close(); gifOpen = false; }
+  if (gifOpen && gifPtr) { gifPtr->close(); gifOpen = false; }
 }
 
 /* One-time seed of the embedded default GIF pack onto LittleFS. The

@@ -292,3 +292,24 @@ data:
   - `POST /api/raw?duration=30&caption=Cover&wake=1` with `8192` bytes raw RGB565 (multipart or binary body)
   - `POST /api/image` with JSON `{"rgb565_b64": "<base64 of 8192 bytes>", "duration": 30, "caption": "Front Door"}`
 - **Live Frame Capture (`GET /api/frame`):** Returns the currently visible 64×64 RGB565 frame (`8192` bytes) from PSRAM — also used by the Web UI's **Live Matrix Preview & Capture** (`Save PNG` / `Record WebM`).
+- **Web UI Backup & Restore (`GET /api/config/backup`, `POST /api/config/restore`):** Download and restore `/config.json` from the **System** tab, alongside **City Search** (`Display` tab) and **Check Update** against GitHub releases (`System` tab).
+
+---
+
+## 11. Compact Clock-Overlay Countdown Timer (`timer`)
+
+Publish to `digiframe/<id>/timer` (or `POST /api/timer`) to render a compact countdown (`MM:SS` or `H:MM:SS`) + thin progress bar **only inside the middle clock band (`y=20..44`)** — the `HH:MM` clock above and Date/Temp/Plant footer below stay visible at all times, and a `wake` finish alert flashes when it reaches `00:00`:
+
+```yaml
+action: mqtt.publish
+data:
+  topic: "digiframe/digiframe_xxxx/timer"
+  payload: >
+    {{ {
+      "end": as_timestamp(states('sensor.echo_kitchen_next_timer'), 0) | int,
+      "label": "Kitchen",
+      "notify": true,
+      "night": true
+    } | tojson }}
+```
+Supports `"end"` (Unix timestamp) or `"seconds"` (relative duration), optional `"total"`, `"label"`, `"color"`, `"notify"` (`true`), `"night"` (`true`), and `{"clear": true}` to cancel early.

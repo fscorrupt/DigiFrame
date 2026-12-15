@@ -3,6 +3,7 @@
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <new>
 
 /**********************  3. GLOBALS  **********************************/
 class CaptureMatrixPanel : public MatrixPanel_I2S_DMA {
@@ -72,7 +73,9 @@ public:
 };
 
 CaptureMatrixPanel *dma = nullptr;
-AnimatedGIF gif;
+AnimatedGIF        *gifPtr = nullptr;
+#define GIF_CANVAS_BYTES ((size_t)PANEL_W * PANEL_H * sizeof(uint16_t))
+uint16_t           *gifCanvas = nullptr;
 
 /* ---- runtime config: seeded from config.h defines, overridden by
         /config.json on LittleFS (editable from the web dashboard) ---- */
@@ -127,7 +130,7 @@ enum ActionCmd {
   CMD_NONE, CMD_PLAY_GIF, CMD_MSG, CMD_PIN, CMD_STOP, CMD_CELEBRATE,
   CMD_BRIGHTNESS, CMD_BRIGHTNESS_TEMP, CMD_TEST, CMD_NIGHTMODE,
   CMD_POWER, CMD_NOTIFY_JSON, CMD_WIDGET_JSON, CMD_INDICATOR_JSON,
-  CMD_SENSORS_JSON, CMD_PAGE_JSON, CMD_THEME, CMD_CAMEOS,
+  CMD_SENSORS_JSON, CMD_PAGE_JSON, CMD_TIMER_JSON, CMD_THEME, CMD_CAMEOS,
   CMD_SCENE_EVENT, CMD_REBOOT
 };
 struct ActionRequest {
@@ -244,20 +247,40 @@ struct tm tmNow;
 
 WebServer web(80);                    // local dashboard at http://digiframe.local
 
-/* ---- in-memory log ring buffer, viewable from the dashboard ---- */
-#define LOG_LINES 40
-String   logBuf[LOG_LINES];
+/* ---- in-memory log ring buffer (PSRAM), viewable from the dashboard ---- */
+#define LOG_LINES    80
+#define LOG_LINE_LEN 140
+char (*logBuf)[LOG_LINE_LEN] = nullptr;
 int      logHead = 0;
 uint32_t logSeq  = 0;
+
+void initPsramGlobals() {
+  if (!gifPtr) {
+    void *mem = ps_malloc(sizeof(AnimatedGIF));
+    if (!mem) mem = malloc(sizeof(AnimatedGIF));
+    if (mem) gifPtr = new (mem) AnimatedGIF();
+  }
+  if (!gifCanvas) {
+    gifCanvas = (uint16_t*)ps_calloc(PANEL_W * PANEL_H, sizeof(uint16_t));
+    if (!gifCanvas) gifCanvas = (uint16_t*)calloc(PANEL_W * PANEL_H, sizeof(uint16_t));
+  }
+  if (!logBuf) {
+    logBuf = (char (*)[LOG_LINE_LEN])ps_calloc(LOG_LINES, LOG_LINE_LEN);
+    if (!logBuf) logBuf = (char (*)[LOG_LINE_LEN])calloc(LOG_LINES, LOG_LINE_LEN);
+  }
+}
+
 void logLine(const String &s) {
   uint32_t sec = millis() / 1000;
-  char ts[16];
-  snprintf(ts, sizeof(ts), "[%lu:%02lu] ", (unsigned long)(sec / 60), (unsigned long)(sec % 60));
-  if (logMutex) xSemaphoreTake(logMutex, portMAX_DELAY);
-  logBuf[logHead] = String(ts) + s;
-  logHead = (logHead + 1) % LOG_LINES;
-  logSeq++;
-  if (logMutex) xSemaphoreGive(logMutex);
+  if (logBuf) {
+    if (logMutex) xSemaphoreTake(logMutex, portMAX_DELAY);
+    snprintf(logBuf[logHead], LOG_LINE_LEN, "[%lu:%02lu] %s",
+             (unsigned long)(sec / 60), (unsigned long)(sec % 60), s.c_str());
+    logBuf[logHead][LOG_LINE_LEN - 1] = '\0';
+    logHead = (logHead + 1) % LOG_LINES;
+    logSeq++;
+    if (logMutex) xSemaphoreGive(logMutex);
+  }
   Serial.println(s);                  // also to Serial if a cable is attached
 }
 File     webUpload;

@@ -52,15 +52,15 @@ The entire on-device UI runs from ESP32 PROGMEM with zero external CDN dependenc
 | **Home Assistant Entities** | 8 basic MQTT entities | **18 MQTT Discovery entities** incl. `light` (power+bri), `theme`, `scene`, `cameos`, `reboot`, `night_active`, diagnostics & `Visit` link |
 | **Notifications** | Plain scrolling text (fixed peach color, manual stop) | **6-slot Priority Queue** (`0–2`), auto-TTL, custom colors/bg/border, blinking frame, `wake` override, `tag` clear & GIF overlay |
 | **Status Indicator Dots** | — | **4 corner 2×2 px dots** (`indicator/1..4`) with solid/blink & optional Night Mode visibility |
-| **Progress Widgets & Pages** | — | **Live progress-bar mode** (`MODE_WIDGET`) + **rotating mini-app carousel pages** (`page`) |
+| **Timers, Widgets & Pages** | — | **Compact Clock-Overlay Timer (`timer`)**, **Live Progress Widget** (`widget`) & **rotating carousel pages** (`page`) |
 | **Live 64×64 Image Push** | — | **`POST /api/raw` & `/api/image`** (8192-byte RGB565 + caption + TTL + wake) |
 | **Calendar Overlay** | — | **Up to 20 multi-day, timed & per-event color-coded HA calendar events** (`POST /api/calendar`) |
-| **Local HA Weather / Temp** | Open-Meteo only | **HA sensor override** (`sensors`) + **alternating outdoor/indoor footer** with house icon |
+| **Local HA Weather / Temp** | Open-Meteo only | **City Search (Geocoding)** + **HA sensor override (`sensors`)** & **alternating outdoor/indoor footer** |
 | **UTF-8 & Pixel-Art Emojis** | ASCII only | **CP437 umlauts (`Ä Ö Ü ä ö ü ß °`) + 24 built-in 8×8 emojis** (incl. 14 smart-home icons) + multiline pagination |
 | **Themes & Localization** | Fixed colors, EN only, 12h, fixed TZ offset | **8 Theme Presets**, 7 color pickers, **EN/DE**, 12/24h, **automatic POSIX DST timezones** |
 | **Night Mode & Display Off** | Fixed single schedule (min brightness 1) | **2 independent weekday schedules**, HA override + **full panel blanking** (`light.digiframe_display`) |
-| **Hardware Panel Tuning** | Compile-time rotation/color tweaks | **Runtime rotation (`0/90/180/270°`), 6 RGB orders & `3–8` bit color depth** from the Web UI |
-| **GIF Rendering & Reliability** | Single-slot cross-core action, Telegram bot | **Telegram removed**, **12-slot ring buffer**, transparent GIF compositing fixed, **debounced flash saves + `brightness_temp`** |
+| **Hardware Panel Tuning** | Compile-time rotation/color tweaks | **Runtime rotation (`0/90/180/270°`), 6 RGB orders & `3–8` bit color depth** + **JSON Config Backup/Restore** + **GitHub Update Check** |
+| **PSRAM & Reliability** | Internal SRAM only, single-slot queue, Telegram bot | **Telegram removed**, **`AnimatedGIF`, `gifCanvas` & 80-line logs in PSRAM (~33 KB internal DRAM freed)**, **12-slot ring buffer**, debounced flash saves + `brightness_temp` |
 
 ---
 
@@ -73,6 +73,7 @@ Because every feature works via **MQTT** or **HTTP**, DigiFrame HA adapts to you
 - **🔒 Persistent Corner Status Dots (`indicator/1..4`)** — Keep a tiny 2×2 px dot lit in the corner (even at night) if the front door is unlocked, the robot vacuum needs water, a server backup failed, or Plex is streaming.
 - **🌡️ Local Weather Station (`sensors`)** — Feed Netatmo/local outdoor & indoor temperatures so the footer alternates every 5 s between outdoor weather and your real room temperature.
 - **🐦 Dynamic Mini-Pages (`page`)** — Temporarily rotate extra status or info cards (with optional progress bars, e.g., ongoing prints, BirdNET detections, or package deliveries) into the clock cycle without permanently covering the clock.
+- **⏱️ Compact Clock-Overlay Timer (`timer`)** — Mirror Alexa / kitchen countdown timers directly in the middle band of the clock face (`y=20..44`) while keeping the time, date, temperature, and plant visible, flashing a `wake` alert when done.
 - **📅 Color-Coded Family Calendar** — Sync work, family, birthdays, and bin/meal reminders from multiple HA calendars, each in its own color.
 - **💡 Presence Power & Lux-Adaptive Brightness** — Turn the matrix completely off when everyone leaves (`light.digiframe_display`) and smoothly track hallway lux sensors via `brightness_temp` without wearing flash memory.
 - **🖼️ Live 64×64 Cover Art & Snapshots** — Push 3D-printer cover images, Plex/music thumbnails, or camera crops straight to the panel via `/api/raw` or `/api/image`.
@@ -81,7 +82,7 @@ Because every feature works via **MQTT** or **HTTP**, DigiFrame HA adapts to you
 
 ## Ready-to-Use Home Assistant Configs
 
-Enable MQTT in the DigiFrame web dashboard (or [`config.h`](firmware/DigiFrame/config.h)), and DigiFrame HA auto-discovers **18 entities** under one device (including a **Visit** link to `http://<device-ip>/`). Below are ready-to-paste examples — see **[HomeAssistant.md](HomeAssistant.md)** for the full API reference.
+Enable MQTT in the DigiFrame web dashboard (or [`config.h`](firmware/DigiFrame/config.h)), and DigiFrame HA auto-discovers **18 entities** under one device (including a **Visit** link to `http://<device-ip>/`). You can also look up weather coordinates via **City Search** (`Display` tab), back up/restore `digiframe-config.json`, or check GitHub for firmware updates (`System` tab). Below are ready-to-paste examples — see **[HomeAssistant.md](HomeAssistant.md)** for the full API reference.
 
 <p align="center">
   <img width="820" alt="DigiFrame HA device page in Home Assistant showing MQTT controls and Visit link" src="images/ha-device.png" />

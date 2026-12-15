@@ -198,6 +198,7 @@ void mqttCallback(char *topic, byte *payload, unsigned int len) {
   else if (t.endsWith("/indicator"))           postAction(CMD_INDICATOR_JSON, v, "", -1);
   else if (t.endsWith("/sensors"))             postAction(CMD_SENSORS_JSON, v);
   else if (t.endsWith("/page"))                postAction(CMD_PAGE_JSON, v);
+  else if (t.endsWith("/timer"))               postAction(CMD_TIMER_JSON, v);
   else if (t.endsWith("/theme/set"))           postAction(CMD_THEME, v);
   else if (t.endsWith("/cameos/set")) {
     bool on = v.equalsIgnoreCase("ON") || v == "1" || v.equalsIgnoreCase("true");
@@ -236,6 +237,7 @@ bool mqttReconnect() {
   mqttClient.subscribe((mqttBase + "/indicator/+").c_str());
   mqttClient.subscribe((mqttBase + "/sensors").c_str());
   mqttClient.subscribe((mqttBase + "/page").c_str());
+  mqttClient.subscribe((mqttBase + "/timer").c_str());
   mqttClient.subscribe((mqttBase + "/theme/set").c_str());
   mqttClient.subscribe((mqttBase + "/cameos/set").c_str());
   mqttClient.subscribe((mqttBase + "/scene/set").c_str());

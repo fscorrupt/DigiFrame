@@ -47,11 +47,11 @@ void runCelebration() {
   }
   // alternate: ~45 s of the themed visual, then ~20 s of the message banner
   if (celebPhase == 0) {
-    if (gifOpen) {
-      int res = gif.playFrame(true, NULL);
+    if (gifOpen && gifPtr) {
+      int res = gifPtr->playFrame(true, NULL);
       blitGifCanvas();
       dma->flipDMABuffer();
-      if (res == 0) gif.reset();
+      if (res == 0) gifPtr->reset();
     } else {
       dma->fillScreen(0);
       if (celebType == "birthday") drawCakeAndCat(frameNo);
@@ -195,11 +195,11 @@ void runTest() {
       if (LittleFS.exists("/cake.gif")) openGif("/cake.gif", true);
       else { testStep++; testStepAt = ms; return; }  // skip if missing
     }
-    if (gifOpen) {
-      int res = gif.playFrame(true, NULL);
+    if (gifOpen && gifPtr) {
+      int res = gifPtr->playFrame(true, NULL);
       blitGifCanvas();
       dma->flipDMABuffer();
-      if (res == 0) gif.reset();
+      if (res == 0) gifPtr->reset();
     }
     return;
   }

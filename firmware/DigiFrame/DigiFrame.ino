@@ -129,6 +129,7 @@ void setup() {
   delay(300);
   logMutex    = xSemaphoreCreateMutex();
   actionMutex = xSemaphoreCreateMutex();
+  initPsramGlobals();
   bootResetReason = String(resetReasonStr(esp_reset_reason()));
   logLine("Boot reset reason: " + bootResetReason);
 
@@ -213,7 +214,7 @@ void setup() {
 
   /* ---- first weather ---- */
   if (WiFi.status() == WL_CONNECTED) fetchWeather();
-  gif.begin(LITTLE_ENDIAN_PIXELS);
+  if (gifPtr) gifPtr->begin(LITTLE_ENDIAN_PIXELS);
 
   xTaskCreatePinnedToCore(weatherTask, "weather",  4096, NULL, 1, &weatherTaskHandle, 0);
   xTaskCreatePinnedToCore(mqttTask,    "mqtt",     6144, NULL, 1, &mqttTaskHandle,    0);
@@ -316,6 +317,7 @@ void loop() {
       case CMD_INDICATOR_JSON:  haSetIndicatorJson(req.strArg, req.intArg);   break;
       case CMD_SENSORS_JSON:    haSetSensorsJson(req.strArg);                 break;
       case CMD_PAGE_JSON:       haHandlePageJson(req.strArg);                 break;
+      case CMD_TIMER_JSON:      haHandleTimerJson(req.strArg);                break;
       case CMD_THEME:           ctlApplyThemePreset(req.strArg);              break;
       case CMD_CAMEOS:          ctlSetInterval(req.intArg ? 10 : 0);          break;
       case CMD_SCENE_EVENT:     triggerSceneEventByName(req.strArg);          break;
@@ -371,15 +373,15 @@ void loop() {
       break;
     }
     case MODE_MSG:
-      if (gifOpen) {
-        int res = gif.playFrame(true, NULL);
+      if (gifOpen && gifPtr) {
+        int res = gifPtr->playFrame(true, NULL);
         blitGifCanvas();
-        int err = gif.getLastError();
+        int err = gifPtr->getLastError();
         if (err != GIF_SUCCESS && err != GIF_EMPTY_FRAME) {
           logLine("GIF decode error...");
           closeGif();
         } else if (res == 0) {
-          if (gifIsUserPlay) gif.reset();
+          if (gifIsUserPlay) gifPtr->reset();
           else closeGif();
         }
       }
@@ -402,12 +404,12 @@ void loop() {
       }
       break;
     case MODE_GIF:
-      if (gifOpen) {
-        int res = gif.playFrame(true, NULL);
+      if (gifOpen && gifPtr) {
+        int res = gifPtr->playFrame(true, NULL);
         blitGifCanvas();
         drawIndicators(ms / 66, isNightMode);
         dma->flipDMABuffer();
-        int err = gif.getLastError();
+        int err = gifPtr->getLastError();
         if (err != GIF_SUCCESS && err != GIF_EMPTY_FRAME) {
           // A GIF that can't be decoded would otherwise loop forever on a
           // black screen — report it once and return to the clock.
@@ -417,7 +419,7 @@ void loop() {
           mode = MODE_CLOCK;
         } else if (res == 0) {
           if (gifIsUserPlay) {
-            gif.reset();
+            gifPtr->reset();
           } else {
             closeGif();
             mode = MODE_CLOCK;

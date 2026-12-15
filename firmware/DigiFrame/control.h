@@ -131,7 +131,7 @@ void ctlApplyThemePreset(const String &preset) {
 }
 
 bool ctlSetRawImage(const uint8_t *rgb565Data, size_t len, uint32_t durationSec, const String &caption, bool wake) {
-  if (!rgb565Data || len != (size_t)(PANEL_W * PANEL_H * 2)) return false;
+  if (!gifCanvas || !rgb565Data || len != GIF_CANVAS_BYTES) return false;
   closeGif();
   memcpy(gifCanvas, rgb565Data, len);
   imageCaption            = caption;
@@ -336,12 +336,14 @@ String ctlStatusJson() {
 
 String ctlLogsText() {
   String out;
-  if (logMutex) xSemaphoreTake(logMutex, portMAX_DELAY);
-  for (int i = 0; i < LOG_LINES; i++) {
-    String &l = logBuf[(logHead + i) % LOG_LINES];
-    if (l.length()) out += l + "\n";
+  if (logBuf) {
+    if (logMutex) xSemaphoreTake(logMutex, portMAX_DELAY);
+    for (int i = 0; i < LOG_LINES; i++) {
+      const char *l = logBuf[(logHead + i) % LOG_LINES];
+      if (l[0]) { out += l; out += '\n'; }
+    }
+    if (logMutex) xSemaphoreGive(logMutex);
   }
-  if (logMutex) xSemaphoreGive(logMutex);
   if (!out.length()) out = "(no logs yet)";
   return out;
 }

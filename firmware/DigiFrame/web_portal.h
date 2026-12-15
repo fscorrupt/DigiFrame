@@ -214,6 +214,11 @@ pre{background:#070a12;border:1px solid var(--bd);padding:10px;border-radius:10p
           <select id=cord style="flex:1"><option value=0>RGB</option><option value=1>RBG</option><option value=2>GRB</option><option value=3>GBR</option><option value=4>BRG</option><option value=5>BGR</option></select>
           <select id=cdepth style="flex:1"><option value=5>5-bit (Fast)</option><option value=6>6-bit (Balanced)</option><option value=8>8-bit (16M)</option><option value=4>4-bit (Min RAM)</option></select>
         </div>
+        <div class=row style="margin-bottom:6px">
+          <input id=cityQ placeholder="Search city (e.g. Vienna)..." style="flex:1" onkeydown="if(event.key==='Enter')findCity()">
+          <button type=button class=sec onclick="findCity()">&#128269; Find</button>
+        </div>
+        <div id=cityRes class=st style="margin-bottom:6px"></div>
         <div class=row style="margin-bottom:8px">
           <input id=la placeholder="Lat" style="flex:1">
           <input id=lo placeholder="Lon" style="flex:1">
@@ -261,9 +266,19 @@ pre{background:#070a12;border:1px solid var(--bd);padding:10px;border-radius:10p
         <input type=file id=fw accept=.bin style="width:100%;margin-bottom:8px">
         <div class=row style="margin-bottom:8px">
           <button onclick="ota()" style="flex:1">&#9889; Update Firmware</button>
+          <button type=button class=sec onclick="checkUpd()">&#128269; Check Update</button>
           <button class=sec onclick="if(confirm('Reboot DigiFrame?'))api('reboot')">&#128260; Reboot</button>
         </div>
         <div id=ost class=st>Upload DigiFrame.ino.bin &mdash; reboots automatically.</div>
+        <div id=updSt class=st style="margin-top:4px"></div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd)">
+          <div class=row>
+            <button type=button class=sec onclick="location.href='/api/config/backup'" style="flex:1">&#11015; Backup Config</button>
+            <input type=file id=cfgUp accept=.json style="display:none" onchange="restoreCfg()">
+            <button type=button class=sec onclick="$('cfgUp').click()" style="flex:1">&#11014; Restore Config</button>
+          </div>
+          <div id=cfgSt class=st style="margin-top:4px"></div>
+        </div>
       </div>
     </div>
 
@@ -295,6 +310,7 @@ async function sendAlert(){
 }
 function setNm(v){$('nmo').value=v;api('saveall','no='+v);}
 function pickTheme(t){api('theme','v='+encodeURIComponent(t));}
+let curFw='';
 async function load(){try{
  let [r,sr,r2]=await Promise.all([fetch('/api/list'),fetch('/api/state'),fetch('/api/sysinfo')]);
  let j=await r.json(),st=await sr.json();
@@ -308,7 +324,7 @@ async function load(){try{
  document.querySelectorAll('#themeBtns button').forEach(b=>b.classList.toggle('act',b.textContent===st.theme));
  if(r2.ok){
   let s=await r2.json();
-  if(s.fwVersion)$('fwPill').textContent='v'+s.fwVersion;
+  if(s.fwVersion){curFw=s.fwVersion;$('fwPill').textContent='v'+s.fwVersion;}
   let uM=(s.fsUsed/1048576).toFixed(2),tM=(s.fsTotal/1048576).toFixed(2);
   let pct=s.fsTotal?Math.min(100,Math.round(s.fsUsed*100/s.fsTotal)):0;
   $('fsBar').style.width=pct+'%';$('fsTxt').textContent=`LittleFS: ${uM} MB / ${tM} MB (${pct}%)`;
@@ -340,6 +356,50 @@ function ota(){if(!$('fw').files[0]){$('ost').textContent='Pick a .bin first';re
  x.onerror=()=>{$('ost').textContent='Upload failed (connection lost)';};
  let fd=new FormData();fd.append('file',$('fw').files[0]);x.send(fd);$('ost').textContent='Uploading...';}
 function onTzChange(){let s=$('tzSel'),d=$('tzCustomDiv');if(s.value==='custom'){d.style.display='block';}else{d.style.display='none';$('tzCustom').value=s.value;}}
+function cmpVer(a,b){
+ let pa=String(a||'0').replace(/^v/i,'').split('.').map(x=>parseInt(x,10)||0);
+ let pb=String(b||'0').replace(/^v/i,'').split('.').map(x=>parseInt(x,10)||0);
+ for(let i=0;i<3;i++){if((pa[i]||0)>(pb[i]||0))return 1;if((pa[i]||0)<(pb[i]||0))return -1;}
+ return 0;
+}
+async function checkUpd(){
+ let el=$('updSt');el.textContent='Checking GitHub...';el.style.color='';
+ try{
+  let r=await fetch('https://api.github.com/repos/fscorrupt/DigiFrame/releases/latest');
+  if(r.status===404){el.textContent='No published release yet (running v'+(curFw||'?')+').';return;}
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  let j=await r.json(),tag=j.tag_name||j.name||'';
+  if(cmpVer(tag,curFw)>0){
+   let bin=(j.assets||[]).find(a=>a.name&&a.name.endsWith('.bin'));
+   el.style.color='#facc15';
+   el.innerHTML=`Update available: <b>${tag}</b> (current v${curFw}) &middot; <a href="${j.html_url}" target=_blank style="color:#60a5fa">Release</a>`+(bin?` &middot; <a href="${bin.browser_download_url}" target=_blank style="color:#34d399">Download .bin</a>`:'');
+  }else{
+   el.style.color='#34d399';
+   el.textContent='Up to date (v'+(curFw||tag)+').';
+  }
+ }catch(e){el.style.color='#f87171';el.textContent='Update check failed (offline?)';}
+}
+async function findCity(){
+ let q=$('cityQ').value.trim(),res=$('cityRes');if(!q)return;
+ res.textContent='Searching...';
+ try{
+  let r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=4&language=en&format=json');
+  let j=await r.json();
+  if(!j.results||!j.results.length){res.textContent='No city found.';return;}
+  res.innerHTML=j.results.map((c,i)=>`<button type=button class=sec style="margin:2px 4px 2px 0;padding:3px 8px;font-size:11px" onclick="pickCity(${c.latitude},${c.longitude})">${c.name}${c.admin1?', '+c.admin1:''} (${c.country_code})</button>`).join('');
+ }catch(e){res.textContent='City search failed.';}
+}
+function pickCity(la,lo){$('la').value=Number(la).toFixed(2);$('lo').value=Number(lo).toFixed(2);$('cityRes').textContent='Coordinates filled \u2014 click Save Display Settings below.';}
+async function restoreCfg(){
+ let f=$('cfgUp').files[0],st=$('cfgSt');if(!f)return;
+ if(!confirm('Restore config from '+f.name+' and reboot?')){$('cfgUp').value='';return;}
+ try{
+  let txt=await f.text();JSON.parse(txt);
+  let r=await fetch('/api/config/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:txt});
+  st.textContent=await r.text();st.style.color=r.ok?'#22c55e':'#f87171';
+ }catch(e){st.textContent='Invalid JSON file';st.style.color='#f87171';}
+ $('cfgUp').value='';
+}
 function togglePower(){let pb=$('pwrBtn');api('power','v='+(pb.dataset.on==='0'?'1':'0'));}
 async function loadCfg(){try{let r=await fetch('/api/config'),j=await r.json();
  $('ws').placeholder=j.ssid?('SSID: '+j.ssid):'WiFi SSID';
@@ -535,14 +595,15 @@ void handleRawUpload() {
     rawUploadOffset = 0;
     closeGif();
   } else if (up.status == UPLOAD_FILE_WRITE) {
-    size_t maxBytes = sizeof(gifCanvas);
+    if (!gifCanvas) return;
+    size_t maxBytes = GIF_CANVAS_BYTES;
     if (rawUploadOffset < maxBytes) {
       size_t toCopy = min(up.currentSize, maxBytes - rawUploadOffset);
       memcpy(((uint8_t*)gifCanvas) + rawUploadOffset, up.buf, toCopy);
       rawUploadOffset += toCopy;
     }
   } else if (up.status == UPLOAD_FILE_END) {
-    if (rawUploadOffset == sizeof(gifCanvas)) {
+    if (rawUploadOffset == GIF_CANVAS_BYTES) {
       uint32_t dur = web.hasArg("duration") ? (uint32_t)web.arg("duration").toInt() : 60;
       String cap   = web.arg("caption");
       bool wake    = (web.arg("wake") == "1" || web.arg("wake") == "true");
@@ -728,6 +789,12 @@ void setupWeb() {
     if (payload.length()) { haHandlePageJson(payload); web.send(200, "text/plain", "ok"); }
     else web.send(400, "text/plain", "no payload");
   });
+  web.on("/api/timer", HTTP_POST, []() {
+    String payload = web.arg("plain");
+    if (!payload.length()) payload = web.arg("json");
+    if (payload.length()) { haHandleTimerJson(payload); web.send(200, "text/plain", "ok"); }
+    else web.send(400, "text/plain", "no payload");
+  });
   web.on("/api/theme", HTTP_POST, []() {
     ctlApplyThemePreset(web.arg("v"));
     web.send(200, "text/plain", "ok");
@@ -742,13 +809,13 @@ void setupWeb() {
     ESP.restart();
   });
   web.on("/api/raw", HTTP_POST, []() {
-    if (rawUploadOffset == sizeof(gifCanvas)) {
+    if (rawUploadOffset == GIF_CANVAS_BYTES) {
       rawUploadOffset = 0;
       web.send(200, "text/plain", "ok");
       return;
     }
     String raw = web.arg("plain");
-    if (raw.length() == sizeof(gifCanvas)) {
+    if (raw.length() == GIF_CANVAS_BYTES) {
       uint32_t dur = web.hasArg("duration") ? (uint32_t)web.arg("duration").toInt() : 60;
       String cap   = web.arg("caption");
       bool wake    = (web.arg("wake") == "1" || web.arg("wake") == "true");
@@ -767,13 +834,13 @@ void setupWeb() {
     }
     String b64 = doc["rgb565_b64"].is<const char*>() ? doc["rgb565_b64"].as<String>() : String("");
     if (!b64.length()) { web.send(400, "text/plain", "missing rgb565_b64"); return; }
-    size_t bufSize = sizeof(gifCanvas) + 64;
+    size_t bufSize = GIF_CANVAS_BYTES + 64;
     uint8_t *tmp = (uint8_t*)ps_malloc(bufSize);
     if (!tmp) tmp = (uint8_t*)malloc(bufSize);
     if (!tmp) { web.send(500, "text/plain", "oom"); return; }
     size_t olen = 0;
     int rc = mbedtls_base64_decode(tmp, bufSize, &olen, (const unsigned char*)b64.c_str(), b64.length());
-    if (rc != 0 || olen != sizeof(gifCanvas)) {
+    if (rc != 0 || olen != GIF_CANVAS_BYTES) {
       free(tmp);
       web.send(400, "text/plain", "bad rgb565 base64 length");
       return;
@@ -820,6 +887,31 @@ void setupWeb() {
                      ",\"cCtm\":\"" + theme.calTimeHex + "\"" +
                      "}");
     web.send(200, "application/json", cfg);
+  });
+  web.on("/api/config/backup", HTTP_GET, []() {
+    if (configDirty || !LittleFS.exists("/config.json")) saveConfig();
+    File f = LittleFS.open("/config.json", "r");
+    if (!f) { web.send(404, "text/plain", "no config"); return; }
+    web.sendHeader("Content-Disposition", "attachment; filename=\"digiframe-config.json\"");
+    web.streamFile(f, "application/json");
+    f.close();
+  });
+  web.on("/api/config/restore", HTTP_POST, []() {
+    String payload = web.arg("plain");
+    if (!payload.length()) { web.send(400, "text/plain", "no payload"); return; }
+    JsonDocument doc;
+    if (deserializeJson(doc, payload) != DeserializationError::Ok || !doc.is<JsonObject>()) {
+      web.send(400, "text/plain", "invalid config json"); return;
+    }
+    File f = LittleFS.open("/config.json", "w");
+    if (!f) { web.send(500, "text/plain", "write failed"); return; }
+    f.print(payload);
+    f.close();
+    loadConfig();
+    web.sendHeader("Connection", "close");
+    web.send(200, "text/plain", "Config restored - rebooting...");
+    delay(400);
+    ESP.restart();
   });
   /* ---- save WiFi creds; wifi_manager picks up wifiRetryNow in loop() ---- */
   web.on("/api/wifi", HTTP_POST, []() {

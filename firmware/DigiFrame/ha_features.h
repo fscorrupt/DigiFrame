@@ -544,8 +544,141 @@ bool haCarouselRenderIfActive(uint32_t f) {
   return false;
 }
 
-/* ==================== 6. EXPIRATION TICK (Core 1) ==================== */
+/* ==================== 6. COMPACT CLOCK-OVERLAY TIMER ==================== */
+struct HaTimer {
+  bool     active     = false;
+  uint32_t endEpoch   = 0;
+  uint32_t endsAtMs   = 0;
+  uint32_t totalSec   = 0;
+  String   label      = "Timer";
+  uint16_t color      = 0;
+  bool     notifyDone = true;
+  bool     showNight  = true;
+};
+HaTimer haTimer;
+
+int32_t haTimerRemainingSec() {
+  if (!haTimer.active) return -1;
+  if (haTimer.endEpoch > 0) {
+    time_t now = time(nullptr);
+    if (now > 1700000000L) {
+      int64_t diff = (int64_t)haTimer.endEpoch - (int64_t)now;
+      if (diff <= 0) return 0;
+      return (diff > 864000L) ? 864000 : (int32_t)diff;
+    }
+  }
+  uint32_t ms = millis();
+  if ((int32_t)(haTimer.endsAtMs - ms) <= 0) return 0;
+  return (int32_t)((haTimer.endsAtMs - ms + 999UL) / 1000UL);
+}
+
+void haHandleTimerJson(const String &json) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json) != DeserializationError::Ok) return;
+  bool clear = (doc["clear"] | false) || (doc["active"].is<bool>() && !doc["active"].as<bool>());
+  if (clear) {
+    haTimer = HaTimer();
+    return;
+  }
+
+  uint32_t prevEnd   = haTimer.active ? haTimer.endEpoch : 0;
+  uint32_t prevTotal = haTimer.active ? haTimer.totalSec : 0;
+  uint32_t endEpoch  = 0;
+  int32_t  remSec    = 0;
+
+  if (doc["end"].is<int64_t>() || doc["end"].is<double>()) {
+    int64_t ep = (int64_t)(doc["end"].as<double>());
+    time_t now = time(nullptr);
+    if (ep > 1700000000LL && now > 1700000000L) {
+      endEpoch = (uint32_t)ep;
+      remSec   = (int32_t)(ep - (int64_t)now);
+    }
+  } else if (doc["seconds"].is<int>() || doc["sec"].is<int>()) {
+    remSec = doc["seconds"].is<int>() ? doc["seconds"].as<int>() : doc["sec"].as<int>();
+  }
+
+  if (remSec <= 0) {
+    haTimer = HaTimer();
+    return;
+  }
+
+  haTimer.active     = true;
+  haTimer.endEpoch   = endEpoch;
+  haTimer.endsAtMs   = millis() + (uint32_t)remSec * 1000UL;
+  if (doc["total"].is<int>() && doc["total"].as<int>() > 0) {
+    haTimer.totalSec = (uint32_t)doc["total"].as<int>();
+  } else if (endEpoch > 0 && prevEnd == endEpoch && prevTotal > 0) {
+    haTimer.totalSec = prevTotal;
+  } else {
+    haTimer.totalSec = (uint32_t)remSec;
+  }
+  haTimer.label      = doc["label"].is<const char*>() ? doc["label"].as<String>() : String("Timer");
+  haTimer.label.trim();
+  if (!haTimer.label.length()) haTimer.label = "Timer";
+  haTimer.color      = (doc["color"].is<const char*>() && String(doc["color"].as<const char*>()).length())
+                         ? hexToRGB565(doc["color"].as<String>()) : dma->color565(255, 175, 50);
+  haTimer.notifyDone = doc["notify"].is<bool>() ? doc["notify"].as<bool>() : true;
+  haTimer.showNight  = doc["night"].is<bool>()  ? doc["night"].as<bool>()  : true;
+}
+
+void drawCompactTimerOverlay(uint32_t f) {
+  int32_t rem = haTimerRemainingSec();
+  if (rem < 0) return;
+  char tbuf[16];
+  if (rem >= 3600) {
+    snprintf(tbuf, sizeof(tbuf), "%ld:%02ld:%02ld",
+             (long)(rem / 3600), (long)((rem % 3600) / 60), (long)(rem % 60));
+  } else {
+    snprintf(tbuf, sizeof(tbuf), "%02ld:%02ld",
+             (long)(rem / 60), (long)(rem % 60));
+  }
+  String ts(tbuf);
+  bool urgent = (rem <= 10);
+  uint16_t lblCol  = urgent ? dma->color565(255, 110, 90) : dma->color565(255, 200, 120);
+  uint16_t timeCol = urgent ? (((f / 3) % 2) ? dma->color565(255, 80, 70) : dma->color565(255, 255, 255))
+                            : dma->color565(255, 240, 180);
+  uint16_t barCol  = urgent ? dma->color565(255, 65, 55) : haTimer.color;
+
+  drawScrollableLine(2, 20, PANEL_W - 4, haTimer.label, lblCol, f, true);
+  int tw = getUTF8TextWidth(ts, 1, false);
+  dma->setTextSize(1);
+  dma->setTextWrap(false);
+  dma->setTextColor(timeCol);
+  drawUTF8Text((PANEL_W - tw) / 2, 30, ts, 1, false);
+
+  const int bx = 4, by = 40, bw = 56;
+  dma->fillRect(bx, by, bw, 2, dma->color565(35, 38, 50));
+  if (haTimer.totalSec > 0) {
+    float pct = (float)rem / (float)haTimer.totalSec;
+    if (pct < 0.0f) pct = 0.0f;
+    if (pct > 1.0f) pct = 1.0f;
+    int fw = (int)roundf(bw * pct);
+    if (fw > 0) dma->fillRect(bx, by, fw, 2, barCol);
+  }
+}
+
+/* ==================== 7. EXPIRATION TICK (Core 1) ==================== */
 void haTickNotifications() {
+  if (haTimer.active && haTimerRemainingSec() <= 0) {
+    String doneLabel = haTimer.label;
+    bool notifyDone  = haTimer.notifyDone;
+    haTimer = HaTimer();
+    if (notifyDone) {
+      JsonDocument nd;
+      nd["text"]     = String("🔔 ") + doneLabel + "\nFERTIG!";
+      nd["color"]    = "#ffaa33";
+      nd["border"]   = "#ff5500";
+      nd["blink"]    = true;
+      nd["duration"] = 20;
+      nd["priority"] = 2;
+      nd["wake"]     = true;
+      nd["tag"]      = "ha_timer_done";
+      String out;
+      serializeJson(nd, out);
+      haHandleNotifyJson(out);
+    }
+  }
+
   uint32_t now = millis();
   bool changed = false;
   for (int i = 0; i < MAX_NOTIFS; i++) {
