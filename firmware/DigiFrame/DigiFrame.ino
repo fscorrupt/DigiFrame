@@ -82,6 +82,7 @@
 #include "gif_player.h"
 #include "events_store.h"
 #include "weather.h"
+#include "ha_features.h"
 #include "scene.h"
 #include "scroll.h"
 #include "party.h"
@@ -128,7 +129,8 @@ void setup() {
   delay(300);
   logMutex    = xSemaphoreCreateMutex();
   actionMutex = xSemaphoreCreateMutex();
-  logLine("Boot reset reason: " + String(resetReasonStr(esp_reset_reason())));
+  bootResetReason = String(resetReasonStr(esp_reset_reason()));
+  logLine("Boot reset reason: " + bootResetReason);
 
   /* ---- filesystem + persisted config (may override WiFi/TG creds) ----
      NB: the fatflash partition scheme labels the data partition "ffat"
@@ -162,19 +164,21 @@ void setup() {
       r2 = B2_PIN; b2 = R2_PIN;
   }
 
-  HUB75_I2S_CFG::i2s_pins pins = { 
-    r1, g1, b1, 
-    r2, g2, b2, 
+  HUB75_I2S_CFG::i2s_pins pins = {
+    r1, g1, b1,
+    r2, g2, b2,
     A_PIN, B_PIN, C_PIN, D_PIN, E_PIN,
-    LAT_PIN, OE_PIN, CLK_PIN 
+    LAT_PIN, OE_PIN, CLK_PIN
   };
   HUB75_I2S_CFG cfg(PANEL_W, PANEL_H, 1, pins);
   cfg.latch_blanking = 2;          // helps ghosting on some P2.5 panels
   cfg.clkphase = false;            // flip if you see column shift
   cfg.double_buff = true;          // back-buffer drawing; flip atomically → zero tearing/flicker
   cfg.setPixelColorDepthBits(panelColorDepth);   // internal-DRAM budget — runtime configurable
-  dma = new MatrixPanel_I2S_DMA(cfg);
+  dma = new CaptureMatrixPanel(cfg);
   dma->begin();
+  applyThemeColors();
+  msgColor = C_MSG;
   heapReport("after dma->begin()");
   dma->setBrightness8(min((uint8_t)30, userBrightness)); // gentle boot brightness to avoid brownout spike
   dma->setRotation(displayRotation / 90);
@@ -231,9 +235,12 @@ void loop() {
     time_t now = time(nullptr);
     localtime_r(&now, &tmNow);
 
+    if (configDirty && ms - configDirtyAt >= 15000) {
+      saveConfig();
+    }
+    haTickNotifications();
+
     // night mode (skipped during a celebration; setup QR must stay scannable).
-    // Night is a *cap*, not a fixed level: it dims down to NIGHT_BRIGHTNESS,
-    // but a lower manual setting still wins — so the slider works at night.
     if (mode != MODE_CELEBRATE && mode != MODE_SETUP) {
       if (cfgNightOverride == 1) isNightMode = true;
       else if (cfgNightOverride == 2) isNightMode = false;
@@ -258,11 +265,6 @@ void loop() {
 
         isNightMode = (dayEnabled && inTime) || (dayEnabled2 && inTime2);
       }
-      uint8_t target = userBrightness;
-      if (isNightMode) {
-        target = 1; // absolute minimum visible brightness
-      }
-      dma->setBrightness8(target);
     } else {
       isNightMode = false;
     }
@@ -288,36 +290,77 @@ void loop() {
     }
   }
 
-  /* --- consume a pending command posted from core 0 (Web/MQTT) on
-         core 1. Touching LittleFS/DMA is only safe here. The actual
-         work lives in control.h so HTTP + MQTT stay in sync. --- */
-  if (hasActionReq && actionMutex && xSemaphoreTake(actionMutex, 0) == pdTRUE) {
-    ActionRequest req = actionReq;
-    hasActionReq = false;
-    xSemaphoreGive(actionMutex);
+  /* --- consume pending commands posted from core 0 (Web/MQTT) on
+         core 1. Touching LittleFS/DMA is only safe here. --- */
+  ActionRequest req;
+  while (popAction(req)) {
     switch (req.cmd) {
-      case CMD_PLAY_GIF:   ctlPlayGif(req.strArg);                       break;
-      case CMD_MSG:        ctlSendMsg(req.strArg, false);                break;
-      case CMD_PIN:        ctlSendMsg(req.strArg, true);                 break;
-      case CMD_STOP:       ctlStop();                                    break;
-      case CMD_CELEBRATE:  (req.strArg.length() || req.strArg2.length())
-                             ? startCelebration(req.strArg, req.strArg2)
-                             : ctlCelebrate();                            break;
-      case CMD_TEST:       startTest(req.strArg);                        break;
-      case CMD_BRIGHTNESS: ctlSetBrightness(req.intArg);                 break;
+      case CMD_PLAY_GIF:        ctlPlayGif(req.strArg);                       break;
+      case CMD_MSG:             ctlSendMsg(req.strArg, false);                break;
+      case CMD_PIN:             ctlSendMsg(req.strArg, true);                 break;
+      case CMD_STOP:            ctlStop();                                    break;
+      case CMD_CELEBRATE:       (req.strArg.length() || req.strArg2.length())
+                                  ? startCelebration(req.strArg, req.strArg2)
+                                  : ctlCelebrate();                           break;
+      case CMD_TEST:            startTest(req.strArg);                        break;
+      case CMD_BRIGHTNESS:      ctlSetBrightness(req.intArg, true);           break;
+      case CMD_BRIGHTNESS_TEMP: ctlSetBrightness(req.intArg, false);          break;
       case CMD_NIGHTMODE:
         cfgNightOverride = req.intArg;
-        saveConfig();
+        markConfigDirty();
+        mqttStateDirty = true;
         break;
+      case CMD_POWER:           ctlSetPower(req.intArg != 0);                 break;
+      case CMD_NOTIFY_JSON:     haHandleNotifyJson(req.strArg);               break;
+      case CMD_WIDGET_JSON:     haHandleWidgetJson(req.strArg);               break;
+      case CMD_INDICATOR_JSON:  haSetIndicatorJson(req.strArg, req.intArg);   break;
+      case CMD_SENSORS_JSON:    haSetSensorsJson(req.strArg);                 break;
+      case CMD_PAGE_JSON:       haHandlePageJson(req.strArg);                 break;
+      case CMD_THEME:           ctlApplyThemePreset(req.strArg);              break;
+      case CMD_CAMEOS:          ctlSetInterval(req.intArg ? 10 : 0);          break;
+      case CMD_SCENE_EVENT:     triggerSceneEventByName(req.strArg);          break;
+      case CMD_REBOOT:          logLine("Reboot via MQTT"); delay(200); ESP.restart(); break;
       default: break;
     }
+  }
+
+  /* --- effective display power & brightness (supports wake overrides) --- */
+  bool woken = (mode == MODE_SETUP) ||
+               (mode == MODE_CELEBRATE && (displayPower || celebWake)) ||
+               (mode == MODE_MSG && msgWake) ||
+               (mode == MODE_WIDGET && haWidget.wake) ||
+               (mode == MODE_IMAGE && imageWake);
+
+  if (!displayPower && !woken) {
+    if (!displayBlanked) {
+      dma->fillScreen(0); dma->flipDMABuffer();
+      dma->fillScreen(0); dma->flipDMABuffer();
+      dma->setBrightness8(0);
+      displayBlanked = true;
+    }
+    return;
+  }
+  if (displayBlanked) displayBlanked = false;
+
+  if (mode != MODE_SETUP) {
+    uint8_t target = userBrightness;
+    if (mode == MODE_MSG && msgBrightnessOverride > 0) target = msgBrightnessOverride;
+    else if (mode == MODE_WIDGET && haWidget.brightness > 0) target = haWidget.brightness;
+    else if (mode == MODE_CELEBRATE) target = celebBrightnessOverride ? celebBrightnessOverride : CELEBRATE_BRIGHTNESS;
+    else if (mode == MODE_IMAGE && imageBrightnessOverride > 0) target = imageBrightnessOverride;
+    else if (isNightMode && !woken) target = 1;
+    dma->setBrightness8(target);
   }
 
   /* --- render by mode --- */
   switch (mode) {
     case MODE_CLOCK: {
       static uint32_t lastFace = 0;
-      if (ms - lastFace > 66) { lastFace = ms; renderClock(); }  // ~15 fps scene
+      if (ms - lastFace > 66) {
+        lastFace = ms;
+        if (!haCarouselRenderIfActive(frameNo)) renderClock();
+        else frameNo++;
+      }
       // random character cameo: open the GIF and switch to MODE_GIF for one pass;
       // loop() drives playback naturally — no blocking busy-wait
       if (charEveryMs && ms - lastIdleAt > charEveryMs) {
@@ -340,17 +383,29 @@ void loop() {
           else closeGif();
         }
       }
-      if (renderScroll(C_MSG, !gifOpen)) dma->flipDMABuffer();
+      if (renderScroll(msgColor, !gifOpen, msgHasBg, msgBgColor, msgHasBorder, msgBorderColor, msgBlink)) {
+        drawIndicators(ms / 66, isNightMode);
+        dma->flipDMABuffer();
+      }
       if (msgEndsAt && ms > msgEndsAt) {
         scrollText = "";
-        if (gifOpen && gifIsUserPlay) mode = MODE_GIF;
-        else { closeGif(); mode = MODE_CLOCK; }
+        if (activeNotifIdx >= 0) {
+          haNotifs[activeNotifIdx] = HaNotification();
+          applyActiveNotification();
+        } else if (gifOpen && gifIsUserPlay) {
+          mode = MODE_GIF;
+        } else {
+          closeGif();
+          mode = isHaWidgetActive() ? MODE_WIDGET : MODE_CLOCK;
+          mqttStateDirty = true;
+        }
       }
       break;
     case MODE_GIF:
       if (gifOpen) {
         int res = gif.playFrame(true, NULL);
         blitGifCanvas();
+        drawIndicators(ms / 66, isNightMode);
         dma->flipDMABuffer();
         int err = gif.getLastError();
         if (err != GIF_SUCCESS && err != GIF_EMPTY_FRAME) {
@@ -379,5 +434,29 @@ void loop() {
     case MODE_SETUP:
       renderSetupQR();             // static QR; redraws only when it changes
       break;
+    case MODE_WIDGET: {
+      static uint32_t lastWidget = 0;
+      if (ms - lastWidget > 66) {
+        lastWidget = ms;
+        frameNo++;
+        renderWidget(frameNo);
+      }
+      break;
+    }
+    case MODE_IMAGE: {
+      static uint32_t lastImg = 0;
+      if (ms - lastImg > 66) {
+        lastImg = ms;
+        frameNo++;
+        blitGifCanvas();
+        if (imageCaption.length()) {
+          dma->fillRect(0, PANEL_H - 9, PANEL_W, 9, 0);
+          drawScrollableLine(1, PANEL_H - 8, PANEL_W - 2, imageCaption, dma->color565(255, 255, 255), frameNo, true);
+        }
+        drawIndicators(frameNo, isNightMode);
+        dma->flipDMABuffer();
+      }
+      break;
+    }
   }
 }

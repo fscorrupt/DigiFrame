@@ -509,7 +509,7 @@ void drawCalendarEventsOnScene(uint32_t f) {
   dma->setTextSize(1);
   dma->setTextWrap(false);
 
-  struct UpEv { String msg; String time; };
+  struct UpEv { String msg; String time; String colorHex; };
   UpEv multiDay[MAX_CALENDAR];
   UpEv normal[MAX_CALENDAR];
   int numMulti = 0;
@@ -542,9 +542,9 @@ void drawCalendarEventsOnScene(uint32_t f) {
 
     if (activeToday) {
       if (isMulti) {
-        if (numMulti < MAX_CALENDAR) multiDay[numMulti++] = { calEvents[i].message, calEvents[i].time };
+        if (numMulti < MAX_CALENDAR) multiDay[numMulti++] = { calEvents[i].message, calEvents[i].time, calEvents[i].colorHex };
       } else {
-        if (numNormal < MAX_CALENDAR) normal[numNormal++] = { calEvents[i].message, calEvents[i].time };
+        if (numNormal < MAX_CALENDAR) normal[numNormal++] = { calEvents[i].message, calEvents[i].time, calEvents[i].colorHex };
       }
     }
   }
@@ -601,6 +601,9 @@ void drawCalendarEventsOnScene(uint32_t f) {
       
       String &name = multiDay[eventIdx].msg;
       String &timeStr = multiDay[eventIdx].time;
+      uint16_t evColor = multiDay[eventIdx].colorHex.length()
+                           ? hexToRGB565(multiDay[eventIdx].colorHex)
+                           : theme.calTime;
       int msgStartX = 1;
       if (timeStr.length() > 0) {
           dma->setFont(&TomThumb);
@@ -611,7 +614,7 @@ void drawCalendarEventsOnScene(uint32_t f) {
           msgStartX = 1 + (timeStr.length() * 4) + 2;
       }
       int namePx = PANEL_W - msgStartX;
-      dma->setTextColor(theme.calTime);
+      dma->setTextColor(evColor);
       if (getUTF8TextWidth(name, 1, true) <= namePx) {
         drawUTF8Text(msgStartX, multiY, name, 1, true);
       } else {
@@ -666,6 +669,9 @@ void drawCalendarEventsOnScene(uint32_t f) {
 
       String &name = normal[eventIdx].msg;
       String &timeStr = normal[eventIdx].time;
+      uint16_t evColor = normal[eventIdx].colorHex.length()
+                           ? hexToRGB565(normal[eventIdx].colorHex)
+                           : theme.calTime;
       int msgStartX = 1;
       if (timeStr.length() > 0) {
           dma->setFont(&TomThumb);
@@ -676,7 +682,7 @@ void drawCalendarEventsOnScene(uint32_t f) {
           msgStartX = 1 + (timeStr.length() * 4) + 2;
       }
       int namePx = PANEL_W - msgStartX;
-      dma->setTextColor(theme.calTime);
+      dma->setTextColor(evColor);
       if (getUTF8TextWidth(name, 1, true) <= namePx) {
         drawUTF8Text(msgStartX, yStart, name, 1, true);
       } else {
@@ -904,7 +910,8 @@ void drawAmbient() {
 /* ---- full-screen weather background (deliberately dim so the ----
    ---- clock, scene and text always stay readable on top)      ---- */
 void drawWeatherBg() {
-  if (wCode < 0) return;
+  int code = getDisplayWeatherCode();
+  if (code < 0) return;
   uint16_t DIMCLOUD = dma->color565(38, 42, 50);
   uint16_t DIMRAIN  = dma->color565(40, 70, 120);
   uint16_t DIMSNOW  = dma->color565(80, 84, 92);
@@ -914,7 +921,7 @@ void drawWeatherBg() {
   uint16_t FLASH    = dma->color565(150, 145, 100);
   bool night = (tmNow.tm_hour >= 20 || tmNow.tm_hour < 5);
 
-  if (wCode == 0) {                              // ---- clear ----
+  if (code == 0) {                              // ---- clear ----
     if (night) {
       // faint starfield across the whole sky
       for (int i = 0; i < 24; i++) {
@@ -930,7 +937,7 @@ void drawWeatherBg() {
         dma->drawPixel(sx, sy, GOLD);
       }
     }
-  } else if (wCode <= 3) {                       // ---- cloudy ----
+  } else if (code <= 3) {                       // ---- cloudy ----
     // three cloud shadows drifting at different speeds/heights
     for (int c = 0; c < 3; c++) {
       int cx = PANEL_W + 10 - (int)((frameNo / (10 + c * 4) + c * 17) % 94);
@@ -938,13 +945,13 @@ void drawWeatherBg() {
       dma->fillRoundRect(cx, cy, 10, 3, 1, DIMCLOUD);
       dma->fillRect(cx + 3, cy - 1, 4, 2, DIMCLOUD);
     }
-  } else if (wCode <= 48) {                      // ---- fog / mist ----
+  } else if (code <= 48) {                      // ---- fog / mist ----
     for (int b = 0; b < 8; b++) {
       int off = ((frameNo / 14 + b * 8) % 80) - 8;
       dma->drawFastHLine(off, 4 + b * 8, 28, DIMFOG);
     }
-  } else if (wCode <= 67 || (wCode >= 80 && wCode <= 82)) {  // ---- rain ----
-    bool heavy = (wCode >= 63 || wCode >= 81);
+  } else if (code <= 67 || (code >= 80 && code <= 82)) {  // ---- rain ----
+    bool heavy = (code >= 63 || code >= 81);
     int  drops = heavy ? 20 : 12;
     int  speed = heavy ? 1 : 2;                  // heavy rain falls faster
     for (int k = 0; k < drops; k++) {
@@ -953,7 +960,7 @@ void drawWeatherBg() {
       dma->drawPixel(rx, ry, DIMRAIN);
       if (heavy) dma->drawPixel(rx, ry - 1, DIMRAIN);      // streaks
     }
-  } else if (wCode <= 86) {                      // ---- snow ----
+  } else if (code <= 86) {                      // ---- snow ----
     for (int k = 0; k < 14; k++) {
       int ry = (int)((frameNo / 4 + prng8(k * 17)) % PANEL_H);
       int rx = (prng8(k * 23 + 5) + ((frameNo / 10 + k) % 2)) % PANEL_W;
@@ -1050,19 +1057,54 @@ void renderClock() {
   dma->setTextColor(theme.date);
   dma->setCursor(2, 47);
   dma->print(buf);
-  dma->setTextColor(theme.temp);
-  dma->setCursor(2, 55);
-  if (!isnan(wTemp)) {
-    snprintf(buf, sizeof(buf), "%dC", (int)round(wTemp));
+  bool showIndoor = hasFreshIndoorTemp() && ((millis() / 5000UL) % 2 == 1);
+  if (showIndoor) {
+    dma->setTextColor(dma->color565(170, 235, 190));
+    dma->setCursor(2, 55);
+    snprintf(buf, sizeof(buf), "%dC", (int)round(haIndoorTemp));
+    dma->print(buf);
+    drawMiniHouse(26, 55, dma->color565(170, 235, 190));
   } else {
-    strlcpy(buf, "--C", sizeof(buf));
+    dma->setTextColor(theme.temp);
+    dma->setCursor(2, 55);
+    float outT = getDisplayOutdoorTemp();
+    if (!isnan(outT)) {
+      snprintf(buf, sizeof(buf), "%dC", (int)round(outT));
+    } else {
+      strlcpy(buf, "--C", sizeof(buf));
+    }
+    dma->print(buf);
+    drawWeatherIconAnim(24, 54, frameNo, getDisplayWeatherCode()); // animated icon, clear of the date row
   }
-  dma->print(buf);
-  drawWeatherIconAnim(24, 54, frameNo);   // animated icon, clear of the date row
 
   if (!isNightMode) {
     drawPottedPlant(41, 59, frameNo);       // wider pot fills the right column edge-to-edge
   }
+  drawIndicators(frameNo, isNightMode);
   dma->flipDMABuffer();                   // present completed back buffer atomically
+}
+
+void triggerSceneEventByName(const String &rawName) {
+  String nm = rawName; nm.trim(); nm.toLowerCase();
+  if (!nm.length()) return;
+  sceneX = -16; sceneX2 = PANEL_W + 16; sceneActing = false; sceneActUntil = 0; duoPhase = 0;
+  sceneY = 45;
+  activeSprite = -1;
+  if      (nm == "cat")    { sceneEvent = SCN_CRITTER; activeSprite = -1; }
+  else if (nm == "chase")  { sceneEvent = SCN_CHASE; }
+  else if (nm == "duo")    { sceneEvent = SCN_DUO; }
+  else if (nm == "bike")   { sceneEvent = SCN_BIKE; }
+  else if (nm == "f1")     { sceneEvent = SCN_F1; }
+  else if (nm == "rocket") { sceneEvent = SCN_ROCKET; }
+  else if (nm == "hero")   { sceneEvent = SCN_HERO; }
+  else {
+    SceneEvent opts[] = { SCN_CRITTER, SCN_CHASE, SCN_DUO, SCN_BIKE, SCN_F1, SCN_ROCKET, SCN_HERO };
+    sceneEvent = opts[esp_random() % 7];
+    activeSprite = (esp_random() % 2 == 0) ? -1 : (int)(esp_random() % NUM_SPRITES);
+  }
+  if (mode != MODE_SETUP && mode != MODE_CELEBRATE) {
+    closeGif();
+    mode = MODE_CLOCK;
+  }
 }
 

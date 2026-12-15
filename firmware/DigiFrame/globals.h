@@ -5,7 +5,73 @@
 #include <WiFiClientSecure.h>
 
 /**********************  3. GLOBALS  **********************************/
-MatrixPanel_I2S_DMA *dma = nullptr;
+class CaptureMatrixPanel : public MatrixPanel_I2S_DMA {
+  uint16_t *backShadow  = nullptr;
+  uint16_t *frontShadow = nullptr;
+
+  inline void shadowFillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t c) {
+    if (!backShadow || w <= 0 || h <= 0) return;
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = (x + w) > PANEL_W ? PANEL_W : (x + w);
+    int y1 = (y + h) > PANEL_H ? PANEL_H : (y + h);
+    for (int py = y0; py < y1; py++) {
+      uint16_t *row = backShadow + py * PANEL_W;
+      for (int px = x0; px < x1; px++) row[px] = c;
+    }
+  }
+
+public:
+  CaptureMatrixPanel(const HUB75_I2S_CFG &opts) : MatrixPanel_I2S_DMA(opts) {
+    size_t sz = (size_t)PANEL_W * PANEL_H * sizeof(uint16_t);
+    backShadow  = (uint16_t*)ps_calloc(PANEL_W * PANEL_H, sizeof(uint16_t));
+    frontShadow = (uint16_t*)ps_calloc(PANEL_W * PANEL_H, sizeof(uint16_t));
+    if (!backShadow)  backShadow  = (uint16_t*)calloc(1, sz);
+    if (!frontShadow) frontShadow = (uint16_t*)calloc(1, sz);
+  }
+  ~CaptureMatrixPanel() override {
+    if (backShadow)  free(backShadow);
+    if (frontShadow) free(frontShadow);
+  }
+
+  using MatrixPanel_I2S_DMA::drawFastVLine;
+  using MatrixPanel_I2S_DMA::drawFastHLine;
+  using MatrixPanel_I2S_DMA::fillRect;
+
+  void drawPixel(int16_t x, int16_t y, uint16_t color) override {
+    if (backShadow && x >= 0 && x < PANEL_W && y >= 0 && y < PANEL_H) {
+      backShadow[y * PANEL_W + x] = color;
+    }
+    MatrixPanel_I2S_DMA::drawPixel(x, y, color);
+  }
+  void fillScreen(uint16_t color) override {
+    if (backShadow) {
+      for (int i = 0; i < PANEL_W * PANEL_H; i++) backShadow[i] = color;
+    }
+    MatrixPanel_I2S_DMA::fillScreen(color);
+  }
+  void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) override {
+    shadowFillRect(x, y, w, 1, color);
+    MatrixPanel_I2S_DMA::drawFastHLine(x, y, w, color);
+  }
+  void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) override {
+    shadowFillRect(x, y, 1, h, color);
+    MatrixPanel_I2S_DMA::drawFastVLine(x, y, h, color);
+  }
+  void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override {
+    shadowFillRect(x, y, w, h, color);
+    MatrixPanel_I2S_DMA::fillRect(x, y, w, h, color);
+  }
+  inline void flipDMABuffer() {
+    if (backShadow && frontShadow) {
+      memcpy(frontShadow, backShadow, (size_t)PANEL_W * PANEL_H * sizeof(uint16_t));
+    }
+    MatrixPanel_I2S_DMA::flipDMABuffer();
+  }
+  const uint16_t* getFrontShadow() const { return frontShadow; }
+};
+
+CaptureMatrixPanel *dma = nullptr;
 AnimatedGIF gif;
 
 /* ---- runtime config: seeded from config.h defines, overridden by
@@ -49,21 +115,32 @@ uint8_t       cfgNightOverride = 0;  // 0=Auto, 1=Force ON, 2=Force OFF
 
 /* defined in later headers, called from the tasks below */
 void fetchWeather();
+void startCelebration(const String &type, const String &message);
+void closeGif();
 
 /* ---- cross-core command queue: the MQTT and Web tasks run on core 0,
         but only core 1 can safely update the screen state/LittleFS.
         Core 0 queues commands here; loop() on core 1 pops and executes
         them safely. All UI handlers on core 0 MUST perform their actions
         through postAction(), never call the ctl* functions directly. ---- */
-enum ActionCmd { CMD_NONE, CMD_PLAY_GIF, CMD_MSG, CMD_PIN, CMD_STOP, CMD_CELEBRATE, CMD_BRIGHTNESS, CMD_TEST, CMD_NIGHTMODE };
+enum ActionCmd {
+  CMD_NONE, CMD_PLAY_GIF, CMD_MSG, CMD_PIN, CMD_STOP, CMD_CELEBRATE,
+  CMD_BRIGHTNESS, CMD_BRIGHTNESS_TEMP, CMD_TEST, CMD_NIGHTMODE,
+  CMD_POWER, CMD_NOTIFY_JSON, CMD_WIDGET_JSON, CMD_INDICATOR_JSON,
+  CMD_SENSORS_JSON, CMD_PAGE_JSON, CMD_THEME, CMD_CAMEOS,
+  CMD_SCENE_EVENT, CMD_REBOOT
+};
 struct ActionRequest {
   ActionCmd  cmd     = CMD_NONE;
-  String   strArg  = "";       // primary string (name / text / ssid / lat / token)
-  String   strArg2 = "";       // secondary string (pass / lon / chatid)
-  int      intArg  = 0;        // numeric (brightness)
+  String   strArg  = "";       // primary string (name / text / json / preset)
+  String   strArg2 = "";       // secondary string (pass / lon / type)
+  int      intArg  = 0;        // numeric (brightness / slot / bool)
 };
-volatile bool hasActionReq = false;
-ActionRequest actionReq;
+#define ACTION_Q_SIZE 12
+ActionRequest actionQueue[ACTION_Q_SIZE];
+int actionQHead  = 0;
+int actionQTail  = 0;
+int actionQCount = 0;
 
 /* ---- FreeRTOS task handles and mutexes ---- */
 TaskHandle_t weatherTaskHandle = NULL;
@@ -73,14 +150,67 @@ SemaphoreHandle_t actionMutex = NULL;
 
 void postAction(ActionCmd cmd, String s1 = "", String s2 = "", int i1 = 0) {
   if (actionMutex && xSemaphoreTake(actionMutex, portMAX_DELAY)) {
-    actionReq.cmd = cmd; actionReq.strArg = s1; actionReq.strArg2 = s2; actionReq.intArg = i1;
-    hasActionReq = true;
+    if (actionQCount >= ACTION_Q_SIZE) {
+      // Drop oldest entry so the latest command is never lost
+      actionQHead = (actionQHead + 1) % ACTION_Q_SIZE;
+      actionQCount--;
+    }
+    actionQueue[actionQTail].cmd     = cmd;
+    actionQueue[actionQTail].strArg  = s1;
+    actionQueue[actionQTail].strArg2 = s2;
+    actionQueue[actionQTail].intArg  = i1;
+    actionQTail = (actionQTail + 1) % ACTION_Q_SIZE;
+    actionQCount++;
     xSemaphoreGive(actionMutex);
   }
 }
 
-enum Mode { MODE_CLOCK, MODE_MSG, MODE_GIF, MODE_CELEBRATE, MODE_TEST, MODE_SETUP };
+bool popAction(ActionRequest &out) {
+  bool got = false;
+  if (actionMutex && xSemaphoreTake(actionMutex, 0) == pdTRUE) {
+    if (actionQCount > 0) {
+      out = actionQueue[actionQHead];
+      actionQueue[actionQHead] = ActionRequest();
+      actionQHead = (actionQHead + 1) % ACTION_Q_SIZE;
+      actionQCount--;
+      got = true;
+    }
+    xSemaphoreGive(actionMutex);
+  }
+  return got;
+}
+
+enum Mode { MODE_CLOCK, MODE_MSG, MODE_GIF, MODE_CELEBRATE, MODE_TEST, MODE_SETUP, MODE_WIDGET, MODE_IMAGE };
 Mode mode = MODE_CLOCK;
+
+/* ---- display power, debounced config persist, diagnostics, HA states ---- */
+bool          displayPower        = true;
+bool          displayBlanked      = false;
+volatile bool configDirty         = false;
+uint32_t      configDirtyAt       = 0;
+void markConfigDirty() { configDirty = true; configDirtyAt = millis(); }
+
+volatile bool mqttStateDirty      = false;
+String        bootResetReason     = "Unknown";
+String        currentThemePreset  = "Custom";
+
+uint32_t      celebEndsAt             = 0;
+bool          celebWake               = false;
+uint8_t       celebBrightnessOverride = 0;
+
+uint16_t      msgColor                = 0;
+uint16_t      msgBgColor              = 0;
+uint16_t      msgBorderColor          = 0;
+bool          msgHasBg                = false;
+bool          msgHasBorder            = false;
+bool          msgBlink                = false;
+bool          msgWake                 = false;
+uint8_t       msgBrightnessOverride   = 0;
+
+uint32_t      imageEndsAt             = 0;
+String        imageCaption            = "";
+bool          imageWake               = false;
+uint8_t       imageBrightnessOverride = 0;
 
 String   scrollText     = "";
 int      scrollX        = 0;

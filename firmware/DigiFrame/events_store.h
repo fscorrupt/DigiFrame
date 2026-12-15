@@ -78,8 +78,8 @@ int daysToNextEvent(String &nameOut) {
 }
 
 /**********************  6a. CALENDAR EVENTS (from HA)  ****************/
-struct CalendarEvent { String date; String endDate; String time; String message; };
-#define MAX_CALENDAR 10
+struct CalendarEvent { String date; String endDate; String time; String message; String colorHex; };
+#define MAX_CALENDAR 20
 CalendarEvent calEvents[MAX_CALENDAR];
 int numCalEvents = 0;
 
@@ -92,6 +92,7 @@ void saveCalendar() {
     if (calEvents[i].endDate.length() > 0) o["e"] = calEvents[i].endDate;
     if (calEvents[i].time.length() > 0) o["t"] = calEvents[i].time;
     o["m"] = calEvents[i].message;
+    if (calEvents[i].colorHex.length() > 0) o["c"] = calEvents[i].colorHex;
   }
   File f = LittleFS.open("/calendar.json", "w");
   serializeJson(doc, f);
@@ -110,6 +111,7 @@ void loadCalendar() {
       String e = o["e"].is<const char*>() ? o["e"].as<String>() : String("");
       String t = o["t"].is<const char*>() ? o["t"].as<String>() : String("");
       String m = o["m"].as<String>();
+      String c = o["c"].is<const char*>() ? o["c"].as<String>() : String("");
       if (t.length() == 0 && m.length() >= 8 && m[2] == ':' && m.substring(5, 8) == " - ") {
         t = m.substring(0, 5);
         m = m.substring(8);
@@ -117,7 +119,7 @@ void loadCalendar() {
       if (t == "00:00") {
         t = "";
       }
-      calEvents[numCalEvents++] = { d, e, t, m };
+      calEvents[numCalEvents++] = { d, e, t, m, c };
     }
   }
   f.close();
@@ -133,6 +135,7 @@ void setCalendarFromJson(const String &jsonStr) {
       String e = o["e"].is<const char*>() ? o["e"].as<String>() : String("");
       String t = o["t"].is<const char*>() ? o["t"].as<String>() : String("");
       String m = o["m"].as<String>();
+      String c = o["c"].is<const char*>() ? o["c"].as<String>() : String("");
       if (t.length() == 0 && m.length() >= 8 && m[2] == ':' && m.substring(5, 8) == " - ") {
         t = m.substring(0, 5);
         m = m.substring(8);
@@ -140,7 +143,7 @@ void setCalendarFromJson(const String &jsonStr) {
       if (t == "00:00") {
         t = "";
       }
-      calEvents[numCalEvents++] = { d, e, t, m };
+      calEvents[numCalEvents++] = { d, e, t, m, c };
     }
     saveCalendar();
   }
@@ -204,9 +207,11 @@ void saveConfig() {
   d["cD"] = theme.dateHex;
   d["cT"] = theme.tempHex;
   d["cCtm"] = theme.calTimeHex;
+  d["theme"] = currentThemePreset;
   File f = LittleFS.open("/config.json", "w");
   serializeJson(d, f);
   f.close();
+  configDirty = false;
 }
 void loadConfig() {
   if (!LittleFS.exists("/config.json")) return;
@@ -265,6 +270,7 @@ void loadConfig() {
     if (d["cD"].is<const char*>()) theme.dateHex = d["cD"].as<String>();
     if (d["cT"].is<const char*>()) theme.tempHex = d["cT"].as<String>();
     if (d["cCtm"].is<const char*>()) theme.calTimeHex = d["cCtm"].as<String>();
+    if (d["theme"].is<const char*>()) currentThemePreset = d["theme"].as<String>();
     
     applyThemeColors();
   }

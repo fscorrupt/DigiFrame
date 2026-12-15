@@ -28,7 +28,9 @@ void startCelebration(const String &type, const String &message) {
   celebMsg     = message;
   if (!celebMsg.length())                           // default banner per type
     celebMsg = (celebType == "birthday") ? "HAPPY BIRTHDAY!" : "CELEBRATE!";
-  celebMsg.toUpperCase();
+  celebEndsAt             = 0;
+  celebWake               = false;
+  celebBrightnessOverride = 0;
   celebPhase   = 0;
   celebPhaseAt = millis();
   dma->setBrightness8(CELEBRATE_BRIGHTNESS);
@@ -56,7 +58,7 @@ void runCelebration() {
       else                          drawCelebrationScene(frameNo);
       dma->flipDMABuffer();
     }
-    if (millis() - celebPhaseAt > 45000) {
+    if (millis() - celebPhaseAt > 12000) {
       closeGif();
       celebPhase = 1;
       celebPhaseAt = millis();
@@ -71,7 +73,7 @@ void runCelebration() {
       drawFirework(50, 52, frameNo + 40, dma->color565(140, 200, 255), dma->color565(190, 150, 255));
       dma->flipDMABuffer();
     }
-    if (millis() - celebPhaseAt > 20000) {
+    if (millis() - celebPhaseAt > 15000) {
       celebPhase = 0;
       celebPhaseAt = millis();
       if (celebType == "birthday" && LittleFS.exists("/cake.gif")) openGif("/cake.gif", true);

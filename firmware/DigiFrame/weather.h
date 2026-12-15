@@ -63,15 +63,16 @@ void drawWeatherIcon(int x, int y) {
    Clear day: sun with rotating rays. Clear night: moon + twinkling star.
    Cloudy: sun peeking behind a gently drifting cloud. Fog: shimmering
    waves. Rain/snow: falling drops/flakes. Storm: flashing bolt. */
-void drawWeatherIconAnim(int x, int y, uint32_t f) {
-  if (wCode < 0) return;
+void drawWeatherIconAnim(int x, int y, uint32_t f, int codeOverride = -1) {
+  int code = (codeOverride >= 0) ? codeOverride : wCode;
+  if (code < 0) return;
   bool night = (tmNow.tm_hour >= 20 || tmNow.tm_hour < 5);
   uint16_t SUN1 = dma->color565(255, 214, 90), SUN2 = dma->color565(255, 160, 70);
   uint16_t CL1  = dma->color565(225, 230, 245), CL2 = dma->color565(150, 160, 180);
   uint16_t BLU  = dma->color565(110, 180, 255), WHT = dma->color565(235, 240, 250);
   uint16_t BOLT = dma->color565(255, 220, 80),  MOON = dma->color565(225, 228, 240);
 
-  if (wCode == 0) {
+  if (code == 0) {
     if (night) {                                   // moon + twinkling star
       dma->fillCircle(x + 5, y + 4, 3, MOON);
       dma->fillCircle(x + 7, y + 3, 3, 0);
@@ -88,24 +89,24 @@ void drawWeatherIconAnim(int x, int y, uint32_t f) {
         dma->drawPixel(x + 2, y + 7, SUN2); dma->drawPixel(x + 8, y + 7, SUN2);
       }
     }
-  } else if (wCode <= 3) {                         // sun peeking, cloud drifts
+  } else if (code <= 3) {                         // sun peeking, cloud drifts
     dma->fillCircle(x + 3, y + 3, 2, SUN1);
     int d = (f / 10) % 4; if (d == 3) d = 1;       // 0,1,2,1 gentle drift
     dma->fillRoundRect(x + 2 + d, y + 4, 8, 4, 2, CL1);
     dma->drawFastHLine(x + 3 + d, y + 7, 6, CL2);  // shaded underside
-  } else if (wCode <= 48) {                        // fog: shimmering waves
+  } else if (code <= 48) {                        // fog: shimmering waves
     for (int b = 0; b < 3; b++) {
       int off = ((f / 8) + b * 2) % 4;
       dma->drawFastHLine(x + off, y + 2 + b * 3, 7, (b % 2) ? CL2 : CL1);
     }
-  } else if (wCode <= 67 || (wCode >= 80 && wCode <= 82)) {  // rain
+  } else if (code <= 67 || (code >= 80 && code <= 82)) {  // rain
     dma->fillRoundRect(x + 1, y, 9, 4, 2, CL1);
     dma->drawFastHLine(x + 2, y + 3, 7, CL2);
     for (int k = 0; k < 3; k++) {
       int ry = y + 5 + (int)((f / 3 + k * 2) % 5);
       dma->drawPixel(x + 2 + k * 3, ry, BLU);
     }
-  } else if (wCode <= 86) {                        // snow: drifting flakes
+  } else if (code <= 86) {                        // snow: drifting flakes
     dma->fillRoundRect(x + 1, y, 9, 4, 2, CL1);
     dma->drawFastHLine(x + 2, y + 3, 7, CL2);
     for (int k = 0; k < 3; k++) {

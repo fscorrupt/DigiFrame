@@ -16,22 +16,53 @@ void ctlSendMsg(const String &text, bool pin) {
   String t = text; t.trim();
   t.replace("\\n", "\n");
   if (!t.length()) return;
+  if (mode == MODE_CELEBRATE) {
+    celebMsg   = t;
+    scrollText = t;
+    scrollX    = 0;
+    mqttStateDirty = true;
+    return;
+  }
+  activeNotifIdx        = -1;
+  msgColor              = C_MSG;
+  msgHasBg              = false;
+  msgHasBorder          = false;
+  msgBlink              = false;
+  msgWake               = false;
+  msgBrightnessOverride = 0;
   scrollText = t;
   scrollX = 0;
-  if (mode != MODE_CELEBRATE) mode = MODE_MSG;
+  mode = MODE_MSG;
   msgEndsAt = pin ? 0 : (millis() + MSG_MINUTES * 60000UL);
+  mqttStateDirty = true;
 }
 
-void ctlSetBrightness(int v) {
+void ctlSetBrightness(int v, bool persist = true) {
   userBrightness = constrain(v, 1, 255);
-  dma->setBrightness8(userBrightness);
-  saveConfig();
+  if (displayPower && !isNightMode) dma->setBrightness8(userBrightness);
+  if (persist) markConfigDirty();
+  mqttStateDirty = true;
+}
+
+void ctlSetPower(bool on) {
+  displayPower = on;
+  if (!on) {
+    dma->fillScreen(0); dma->flipDMABuffer();
+    dma->fillScreen(0); dma->flipDMABuffer();
+    dma->setBrightness8(0);
+    displayBlanked = true;
+  } else {
+    displayBlanked = false;
+    dma->setBrightness8(isNightMode ? 1 : userBrightness);
+  }
+  mqttStateDirty = true;
 }
 
 bool ctlPlayGif(const String &name) {          // name = "foo.gif" or "/foo.gif"
   String p = name.startsWith("/") ? name : "/" + name;
   if (openGif(p, true)) {
     if (mode != MODE_MSG && mode != MODE_CELEBRATE) mode = MODE_GIF;
+    mqttStateDirty = true;
     return true; 
   }
   return false;
@@ -51,12 +82,66 @@ bool ctlDelGif(const String &name) {
 void ctlSetInterval(int minutes) {
   charEveryMs = (minutes <= 0) ? 0 : (uint32_t)minutes * 60000UL;
   saveConfig();
+  mqttStateDirty = true;
 }
 
 void ctlCelebrate() {                          // celebrate today's special day, else a generic one
   SpecialDay *e = todaysEvent();
   if (e) startCelebration(e->type, e->message);
   else   startCelebration("custom", "");       // startCelebration supplies a default banner
+  mqttStateDirty = true;
+}
+
+void ctlApplyThemePreset(const String &preset) {
+  String p = preset; p.trim();
+  if (p.equalsIgnoreCase("Pastel")) {
+    theme.hourHex = "#ffb3de"; theme.minHex = "#ffb3de"; theme.colonHex = "#ffb3de";
+    theme.secHex  = "#ffb3de"; theme.dateHex = "#c8beff"; theme.tempHex = "#add8ff";
+    theme.calTimeHex = "#ffffff"; currentThemePreset = "Pastel";
+  } else if (p.equalsIgnoreCase("Cyberpunk")) {
+    theme.hourHex = "#00ffff"; theme.minHex = "#ff2a85"; theme.colonHex = "#ffe600";
+    theme.secHex  = "#00ff9f"; theme.dateHex = "#b967ff"; theme.tempHex = "#05d9e8";
+    theme.calTimeHex = "#f5d300"; currentThemePreset = "Cyberpunk";
+  } else if (p.equalsIgnoreCase("Warm")) {
+    theme.hourHex = "#ffcc88"; theme.minHex = "#ffaa66"; theme.colonHex = "#ff7744";
+    theme.secHex  = "#ffdd99"; theme.dateHex = "#e0b090"; theme.tempHex = "#ff9966";
+    theme.calTimeHex = "#ffe0b2"; currentThemePreset = "Warm";
+  } else if (p.equalsIgnoreCase("Ocean")) {
+    theme.hourHex = "#7fe5ff"; theme.minHex = "#4dc3ff"; theme.colonHex = "#99f2ff";
+    theme.secHex  = "#00ffa6"; theme.dateHex = "#80bfff"; theme.tempHex = "#66d9ff";
+    theme.calTimeHex = "#b3f0ff"; currentThemePreset = "Ocean";
+  } else if (p.equalsIgnoreCase("Forest")) {
+    theme.hourHex = "#98fb98"; theme.minHex = "#66dd88"; theme.colonHex = "#ccff99";
+    theme.secHex  = "#ffdd66"; theme.dateHex = "#a3d9a5"; theme.tempHex = "#77ccff";
+    theme.calTimeHex = "#d9f7be"; currentThemePreset = "Forest";
+  } else if (p.equalsIgnoreCase("Alarm")) {
+    theme.hourHex = "#ff3b30"; theme.minHex = "#ff3b30"; theme.colonHex = "#ff9500";
+    theme.secHex  = "#ffcc00"; theme.dateHex = "#ff6b6b"; theme.tempHex = "#ffa07a";
+    theme.calTimeHex = "#ffd60a"; currentThemePreset = "Alarm";
+  } else if (p.equalsIgnoreCase("Christmas")) {
+    theme.hourHex = "#ff3344"; theme.minHex = "#33dd66"; theme.colonHex = "#ffdd55";
+    theme.secHex  = "#ffffff"; theme.dateHex = "#ffd700"; theme.tempHex = "#99ddff";
+    theme.calTimeHex = "#fff3b0"; currentThemePreset = "Christmas";
+  } else {
+    currentThemePreset = "Custom";
+  }
+  applyThemeColors();
+  markConfigDirty();
+  mqttStateDirty = true;
+}
+
+bool ctlSetRawImage(const uint8_t *rgb565Data, size_t len, uint32_t durationSec, const String &caption, bool wake) {
+  if (!rgb565Data || len != (size_t)(PANEL_W * PANEL_H * 2)) return false;
+  closeGif();
+  memcpy(gifCanvas, rgb565Data, len);
+  imageCaption            = caption;
+  imageCaption.trim();
+  imageEndsAt             = durationSec ? (millis() + durationSec * 1000UL) : 0;
+  imageWake               = wake;
+  imageBrightnessOverride = 0;
+  mode                    = MODE_IMAGE;
+  mqttStateDirty          = true;
+  return true;
 }
 
 /* ---- special days (date + type + message) ---- */
@@ -112,7 +197,18 @@ void ctlSetMqtt(bool en, const String &host, int port, const String &user, const
 void ctlStop() {
   if (mode == MODE_TEST) wCode = testSavedWCode;  // restore spoofed weather
   closeGif();
+  haClearAllNotifs();
+  haWidget.active         = false;
+  celebEndsAt             = 0;
+  celebWake               = false;
+  celebBrightnessOverride = 0;
+  imageEndsAt             = 0;
+  imageCaption            = "";
+  imageWake               = false;
+  imageBrightnessOverride = 0;
+  scrollText              = "";
   mode = MODE_CLOCK;
+  mqttStateDirty = true;
 }
 
 bool ctlSetLoc(const String &lat, const String &lon) {

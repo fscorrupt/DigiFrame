@@ -1,6 +1,8 @@
 /* DigiFrame — user config + pin map (compile-time DEFAULTS; runtime overrides live in /config.json on LittleFS) */
 #pragma once
 
+#define FW_VERSION "2.0.0"
+
 /**********************  1. USER CONFIG  ******************************/
 #define WIFI_SSID "YOUR_WIFI_SSID"
 #define WIFI_PASS "YOUR_WIFI_PASS"
@@ -10,8 +12,8 @@
 #define TIME_FORMAT 24      // 12 or 24 (override at runtime)
 #define ROTATION 270          // 0, 90, 180, 270 (override at runtime)
 #define LANGUAGE 1          // 0: EN, 1: DE (override at runtime)
-#define LATITUDE "47.93"    // default location — set your own from the dashboard
-#define LONGITUDE "13.07"
+#define LATITUDE "48.21"    // default location — set your own from the dashboard
+#define LONGITUDE "16.37"
 
 #define DAY_BRIGHTNESS 100  // 0-255
 #define NIGHT_BRIGHTNESS 3  // midnight sleep glow — very dim (1 = dimmest visible)
@@ -40,8 +42,8 @@
    the dashboard). Off by default so non-HA users are unaffected. Point
    MQTT_HOST at your broker (e.g. the Mosquitto add-on) and enable it. The
    clock announces itself to Home Assistant via MQTT discovery. ---- */
-#define MQTT_ENABLE true
-#define MQTT_HOST "192.168.1.56"          // broker IP/hostname, e.g. "192.168.1.10"
+#define MQTT_ENABLE false
+#define MQTT_HOST ""                // broker IP/hostname, e.g. "192.168.1.10"
 #define MQTT_PORT 1883
 #define MQTT_USER ""
 #define MQTT_PASS ""

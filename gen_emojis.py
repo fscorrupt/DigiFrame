@@ -16,6 +16,10 @@ colors = {
     'D': rgb565(128, 128, 128),
     'L': rgb565(200, 200, 200),
     'b': rgb565(100, 50, 0),
+    'N': rgb565(60, 120, 255),
+    'T': rgb565(0, 200, 200),
+    'M': rgb565(255, 60, 120),
+    'A': rgb565(0, 180, 60),
     '.': 0x0000
 }
 
@@ -89,6 +93,146 @@ emojis = {
         ". . . R R . . .",
         ". . R R R R . .",
         ". . . . . . . ."
+    ],
+    'bus': [
+        ". Y Y Y Y Y Y .",
+        "Y Y C C C C Y Y",
+        "Y Y C C C C Y Y",
+        "Y Y Y Y Y Y Y Y",
+        "Y W Y Y Y Y W Y",
+        "Y Y Y Y Y Y Y Y",
+        ". K . . . . K .",
+        ". . . . . . . ."
+    ],
+    'bell': [
+        ". . . Y Y . . .",
+        ". . Y Y Y Y . .",
+        ". . Y Y Y Y . .",
+        ". Y Y Y Y Y Y .",
+        ". Y Y Y Y Y Y .",
+        "Y Y Y Y Y Y Y Y",
+        ". . . O O . . .",
+        ". . . . . . . ."
+    ],
+    'meat': [
+        ". . R R R R . .",
+        ". R M M M W R .",
+        "R M M M W W M R",
+        "R M M M M M M R",
+        "R M M M M M M R",
+        ". R M M M M R .",
+        ". . R R R R . .",
+        ". . . . . . . ."
+    ],
+    'cat': [
+        "O . . . . . . O",
+        "O O . . . . O O",
+        "O O O O O O O O",
+        "O G O O O O G O",
+        "O O O M M O O O",
+        ". O O O O O O .",
+        ". . O O O O . .",
+        ". . . . . . . ."
+    ],
+    'drop': [
+        ". . . N . . . .",
+        ". . . N . . . .",
+        ". . N C N . . .",
+        ". N C N N N . .",
+        ". N C N N N . .",
+        ". N N N N N . .",
+        ". . N N N . . .",
+        ". . . . . . . ."
+    ],
+    'broom': [
+        ". . . . . . b .",
+        ". . . . . b . .",
+        ". . . . b . . .",
+        ". . . b . . . .",
+        ". . Y Y Y . . .",
+        ". Y O Y O Y . .",
+        "Y O Y O Y O . .",
+        ". . . . . . . ."
+    ],
+    'printer': [
+        ". . W W W W . .",
+        ". . W L L W . .",
+        "D D D D D D D D",
+        "D L L L L L G D",
+        "D D D D D D D D",
+        ". D W W W W D .",
+        ". D W L L W D .",
+        ". . . . . . . ."
+    ],
+    'bird': [
+        ". . . N N . . .",
+        ". . N N W N O .",
+        ". N N N N N . .",
+        "N C C N N . . .",
+        ". N N N N . . .",
+        ". . . Y . Y . .",
+        ". . . . . . . .",
+        ". . . . . . . ."
+    ],
+    'battery': [
+        ". . . L L . . .",
+        ". D D D D D D .",
+        ". D G G G G D .",
+        ". D G G G G D .",
+        ". D G G G G D .",
+        ". D G G G G D .",
+        ". D D D D D D .",
+        ". . . . . . . ."
+    ],
+    'lock': [
+        ". . . L L . . .",
+        ". . L . . L . .",
+        ". . L . . L . .",
+        ". Y Y Y Y Y Y .",
+        ". Y Y K K Y Y .",
+        ". Y Y K K Y Y .",
+        ". Y Y Y Y Y Y .",
+        ". . . . . . . ."
+    ],
+    'unlock': [
+        ". . . L L . . .",
+        ". . L . . L . .",
+        ". . . . . L . .",
+        ". Y Y Y Y Y Y .",
+        ". Y Y K K Y Y .",
+        ". Y Y K K Y Y .",
+        ". Y Y Y Y Y Y .",
+        ". . . . . . . ."
+    ],
+    'movie': [
+        "W K W K W K W K",
+        "K W K W K W K W",
+        "D D D D D D D D",
+        "D L L L L L L D",
+        "D L L L L L L D",
+        "D L L L L L L D",
+        "D D D D D D D D",
+        ". . . . . . . ."
+    ],
+    'no_entry': [
+        ". . R R R R . .",
+        ". R R R R R R .",
+        "R R R R R R R R",
+        "R W W W W W W R",
+        "R W W W W W W R",
+        "R R R R R R R R",
+        ". R R R R R R .",
+        ". . R R R R . ."
+    ],
+    'check': [
+        ". A A A A A A .",
+        "A A A A A A A A",
+        "A A A A A A W A",
+        "A A A A A W W A",
+        "A W A A W W A A",
+        "A A W W W A A A",
+        "A A A W A A A A",
+        ". A A A A A A ."
     ]
 }
 
