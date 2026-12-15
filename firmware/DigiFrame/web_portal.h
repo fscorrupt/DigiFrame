@@ -370,7 +370,7 @@ async function checkUpd(){
   if(!r.ok)throw new Error('HTTP '+r.status);
   let j=await r.json(),tag=j.tag_name||j.name||'';
   if(cmpVer(tag,curFw)>0){
-   let bin=(j.assets||[]).find(a=>a.name&&a.name.endsWith('.bin'));
+   let as=j.assets||[],bin=as.find(a=>a.name&&/update.*\.bin$/i.test(a.name))||as.find(a=>a.name&&a.name.endsWith('.bin')&&!/fullflash/i.test(a.name));
    el.style.color='#facc15';
    el.innerHTML=`Update available: <b>${tag}</b> (current v${curFw}) &middot; <a href="${j.html_url}" target=_blank style="color:#60a5fa">Release</a>`+(bin?` &middot; <a href="${bin.browser_download_url}" target=_blank style="color:#34d399">Download .bin</a>`:'');
   }else{
