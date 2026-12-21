@@ -701,8 +701,17 @@ void drawCalendarEventsOnScene(uint32_t f) {
     int em = tStr.substring(3, 5).toInt();
     if (eh < 0 || eh > 23 || em < 0 || em > 59) return false;
     int diff = (eh * 60 + em) - (tmp.tm_hour * 60 + tmp.tm_min);
-    return (diff >= 0 && diff <= 30);
+    return (diff > 0 && diff <= 30);
   };
+  auto isEventActive = [&](const String &tStr, bool isMultiDay) -> bool {
+    if (isMultiDay && !tStr.length()) return true;
+    if (tStr.length() < 5 || tStr[2] != ':') return false;
+    int eh = tStr.substring(0, 2).toInt();
+    int em = tStr.substring(3, 5).toInt();
+    if (eh < 0 || eh > 23 || em < 0 || em > 59) return false;
+    return (tmp.tm_hour * 60 + tmp.tm_min) >= (eh * 60 + em);
+  };
+  uint16_t activeBarCol = dma->color565(45, 235, 105);
 
   if (numMulti > 0) {
       multiY = startY;
@@ -746,9 +755,11 @@ void drawCalendarEventsOnScene(uint32_t f) {
                            ? hexToRGB565(multiDay[eventIdx].colorHex)
                            : theme.calTime;
       bool soon = isEventSoon(timeStr);
+      bool active = isEventActive(timeStr, true);
+      uint16_t barCol = active ? activeBarCol : evColor;
       uint16_t rowBg = soon ? dma->color565(24, 18, 8) : 0;
       if (soon) dma->fillRect(0, multiY - 1, PANEL_W, 7, rowBg);
-      dma->fillRect(0, multiY, 1, 5, evColor);
+      dma->fillRect(0, multiY, 1, 5, barCol);
       int msgStartX = 3;
       if (timeStr.length() > 0) {
           uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
@@ -769,7 +780,7 @@ void drawCalendarEventsOnScene(uint32_t f) {
         int scroll = constrain(tick - 20, 0, excess);
         drawUTF8Text(msgStartX - scroll, multiY, name, 1, true);
         dma->fillRect(0, multiY - 1, msgStartX, 7, rowBg);
-        dma->fillRect(0, multiY, 1, 5, evColor);
+        dma->fillRect(0, multiY, 1, 5, barCol);
         if (timeStr.length() > 0) {
           uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
           dma->setFont(&TomThumb);
@@ -821,9 +832,11 @@ void drawCalendarEventsOnScene(uint32_t f) {
                            ? hexToRGB565(normal[eventIdx].colorHex)
                            : theme.calTime;
       bool soon = isEventSoon(timeStr);
+      bool active = isEventActive(timeStr, false);
+      uint16_t barCol = active ? activeBarCol : evColor;
       uint16_t rowBg = soon ? dma->color565(24, 18, 8) : 0;
       if (soon) dma->fillRect(0, yStart - 1, PANEL_W, 7, rowBg);
-      dma->fillRect(0, yStart, 1, 5, evColor);
+      dma->fillRect(0, yStart, 1, 5, barCol);
       int msgStartX = 3;
       if (timeStr.length() > 0) {
           uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
@@ -849,7 +862,7 @@ void drawCalendarEventsOnScene(uint32_t f) {
         int scroll = constrain(tick - 20, 0, excess);
         drawUTF8Text(msgStartX - scroll, yStart, name, 1, true);
         dma->fillRect(0, yStart - 1, msgStartX, 7, rowBg);
-        dma->fillRect(0, yStart, 1, 5, evColor);
+        dma->fillRect(0, yStart, 1, 5, barCol);
         if (timeStr.length() > 0) {
           uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
           dma->setFont(&TomThumb);
@@ -1322,62 +1335,91 @@ void renderClock() {
   drawWeatherBg();
   char buf[20];
 
-  /* --- 12-hour time, visually centered: the block width adapts to a
-     1- or 2-digit hour so the rendered content is always centered.
-     Colon blinks bright<->dim (never vanishes, so no fake gap). --- */
-  int h = use24h ? tmNow.tm_hour : (tmNow.tm_hour % 12);
-  if (!use24h && h == 0) h = 12;
-  bool pm = (tmNow.tm_hour >= 12);
-  char hs[4], msb[4];
-  if (use24h) {
-    snprintf(hs, sizeof(hs), "%02d", h);
-  } else {
-    snprintf(hs, sizeof(hs), "%d", h);
-  }
-  snprintf(msb, sizeof(msb), "%02d", tmNow.tm_min);
-  const int COLON_W = 5, MIN_W = 24, AMPM_W = 11;
-  int hw   = (use24h || h >= 10) ? 24 : 12;
-  int gap  = (hw == 24) ? 0 : 2;                  // 2-digit uses full width
-  int totalW = hw + COLON_W + MIN_W + gap + (use24h ? 0 : AMPM_W);
-  int xoff = (PANEL_W - totalW) / 2;
-  if (xoff < 0) xoff = 0;
-  dma->setTextWrap(false);
-  dma->setTextSize(2);
-  dma->setTextColor(theme.hour);
-  dma->setCursor(xoff, 2);
-  dma->print(hs);
-  uint16_t colonC = (tmNow.tm_sec % 2) ? theme.colon : dma->color565(120, 70, 100);
-  dma->fillRect(xoff + hw + 1, 5, 2, 2, colonC);
-  dma->fillRect(xoff + hw + 1, 12, 2, 2, colonC);
-  dma->setCursor(xoff + hw + COLON_W, 2);
-  dma->setTextColor(theme.minute);
-  dma->print(msb);
-  if (!use24h) {
-    dma->setTextSize(1);
-    dma->setTextColor(theme.date);
-    dma->setCursor(xoff + hw + COLON_W + MIN_W + gap, 10);
-    dma->print(pm ? "PM" : "AM");
-  }
-
-  /* --- seconds comet: a soft trail grows across beneath the time,
-     with a pulsing bright head — a full sweep every minute --- */
-  int secs = tmNow.tm_sec;
-  if (secs > 0)
-    dma->drawFastHLine(2, 17, secs, dma->color565(110, 55, 85));
-  dma->drawPixel(2 + secs, 17, ((frameNo / 3) % 2) ? C_ACCENT : theme.seconds);
-
-  /* --- scene / calendar / compact timer overlay (rows 19-44) --- */
+  /* --- top header (rows 2-17): alternates Clock <-> Big Timer when a timer runs --- */
   bool timerRunning = haTimer.active && haTimerRemainingSec() >= 0;
+  int32_t tRem = timerRunning ? haTimerRemainingSec() : -1;
+  bool showTopTimer = timerRunning && ((tRem <= 10) || ((millis() / 5000UL) % 2 == 1));
+
+  if (showTopTimer) {
+    char tTop[12];
+    if (tRem >= 3600) {
+      snprintf(tTop, sizeof(tTop), "%ld:%02ld", (long)(tRem / 3600), (long)((tRem % 3600) / 60));
+    } else {
+      snprintf(tTop, sizeof(tTop), "%02ld:%02ld", (long)(tRem / 60), (long)(tRem % 60));
+    }
+    bool urgent = (tRem <= 10);
+    uint16_t tCol = urgent ? (((frameNo / 3) % 2) ? dma->color565(255, 70, 60) : dma->color565(255, 255, 255))
+                           : dma->color565(255, 200, 90);
+    uint16_t barCol = urgent ? dma->color565(255, 65, 55) : haTimer.color;
+
+    int tw = (int)strlen(tTop) * 12 - 2; // compact width for 5 chars at size 2
+    int tx = (PANEL_W - tw) / 2;
+    if (tx < 0) tx = 0;
+    dma->setTextWrap(false);
+    dma->setTextSize(2);
+    dma->setTextColor(tCol);
+    dma->setCursor(tx, 2);
+    dma->print(tTop);
+
+    // Rows 17: timer progress bar instead of seconds comet
+    const int bx = 2, bw = 60;
+    dma->drawFastHLine(bx, 17, bw, dma->color565(35, 38, 50));
+    if (haTimer.totalSec > 0) {
+      float pct = (float)tRem / (float)haTimer.totalSec;
+      if (pct < 0.0f) pct = 0.0f;
+      if (pct > 1.0f) pct = 1.0f;
+      int fw = (int)roundf(bw * pct);
+      if (fw > 0) dma->drawFastHLine(bx, 17, fw, barCol);
+    }
+  } else {
+    /* --- clock time, visually centered --- */
+    int h = use24h ? tmNow.tm_hour : (tmNow.tm_hour % 12);
+    if (!use24h && h == 0) h = 12;
+    bool pm = (tmNow.tm_hour >= 12);
+    char hs[4], msb[4];
+    if (use24h) {
+      snprintf(hs, sizeof(hs), "%02d", h);
+    } else {
+      snprintf(hs, sizeof(hs), "%d", h);
+    }
+    snprintf(msb, sizeof(msb), "%02d", tmNow.tm_min);
+    const int COLON_W = 5, MIN_W = 24, AMPM_W = 11;
+    int hw   = (use24h || h >= 10) ? 24 : 12;
+    int gap  = (hw == 24) ? 0 : 2;                  // 2-digit uses full width
+    int totalW = hw + COLON_W + MIN_W + gap + (use24h ? 0 : AMPM_W);
+    int xoff = (PANEL_W - totalW) / 2;
+    if (xoff < 0) xoff = 0;
+    dma->setTextWrap(false);
+    dma->setTextSize(2);
+    dma->setTextColor(theme.hour);
+    dma->setCursor(xoff, 2);
+    dma->print(hs);
+    uint16_t colonC = (tmNow.tm_sec % 2) ? theme.colon : dma->color565(120, 70, 100);
+    dma->fillRect(xoff + hw + 1, 5, 2, 2, colonC);
+    dma->fillRect(xoff + hw + 1, 12, 2, 2, colonC);
+    dma->setCursor(xoff + hw + COLON_W, 2);
+    dma->setTextColor(theme.minute);
+    dma->print(msb);
+    if (!use24h) {
+      dma->setTextSize(1);
+      dma->setTextColor(theme.date);
+      dma->setCursor(xoff + hw + COLON_W + MIN_W + gap, 10);
+      dma->print(pm ? "PM" : "AM");
+    }
+
+    /* --- seconds comet: a soft trail grows across beneath the time,
+       with a pulsing bright head — a full sweep every minute --- */
+    int secs = tmNow.tm_sec;
+    if (secs > 0)
+      dma->drawFastHLine(2, 17, secs, dma->color565(110, 55, 85));
+    dma->drawPixel(2 + secs, 17, ((frameNo / 3) % 2) ? C_ACCENT : theme.seconds);
+  }
+
+  /* --- scene / calendar / countdown (rows 19-44) — stays visible even while a timer runs! --- */
   if (!isNightMode) {
     String calCheck;
     bool hasCal = getNextCalendarEvent(calCheck);
-    if (timerRunning) {
-      if (hasCal && haTimerRemainingSec() > 30 && ((millis() / 5000UL) % 2 == 1)) {
-        drawCalendarEventsOnScene(frameNo);
-      } else {
-        drawCompactTimerOverlay(frameNo);
-      }
-    } else if (hasCal) {
+    if (hasCal) {
       String cdLbl; int cdDays = 0; uint16_t cdCol = 0;
       if (getActiveCountdown(cdLbl, cdDays, cdCol) && ((millis() / 6000UL) % 3 == 2)) {
         drawAmbient();
