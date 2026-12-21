@@ -332,6 +332,57 @@ void loop() {
         mqttStateDirty = true;
         break;
       }
+      case CMD_OTA_URL: {
+        String url = req.strArg;
+        if (!url.startsWith("https://github.com/fscorrupt/DigiFrame-HA/releases/download/") ||
+            !url.endsWith(".bin") || url.indexOf("fullflash") >= 0) {
+          logLine("OTA GH rejected URL: " + url);
+          break;
+        }
+        closeGif();
+        dma->fillScreen(0);
+        dma->setTextSize(1);
+        dma->setTextColor(dma->color565(90, 220, 255));
+        dma->setCursor(6, 20); dma->print("GITHUB");
+        dma->setCursor(6, 30); dma->print("OTA...");
+        dma->flipDMABuffer();
+        logLine("OTA GH start: " + url);
+        WiFiClientSecure client;
+        client.setInsecure();
+        HTTPClient http;
+        http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
+        http.setTimeout(30000);
+        if (http.begin(client, url)) {
+          int code = http.GET();
+          if (code == HTTP_CODE_OK) {
+            int len = http.getSize();
+            if (len > 0 && Update.begin(len)) {
+              size_t written = Update.writeStream(http.getStream());
+              if (written == (size_t)len && Update.end(true)) {
+                logLine("OTA GH success (" + String(written) + " B), rebooting...");
+                dma->fillScreen(0);
+                dma->setTextColor(dma->color565(50, 235, 110));
+                dma->setCursor(6, 25); dma->print("OTA OK!");
+                dma->flipDMABuffer();
+                http.end();
+                delay(800);
+                ESP.restart();
+              } else {
+                logLine("OTA GH write failed: " + String(Update.getError()));
+                Update.abort();
+              }
+            } else {
+              logLine("OTA GH Update.begin failed len=" + String(len));
+            }
+          } else {
+            logLine("OTA GH HTTP " + String(code));
+          }
+          http.end();
+        } else {
+          logLine("OTA GH http.begin failed");
+        }
+        break;
+      }
       case CMD_REBOOT:          logLine("Reboot via MQTT"); delay(200); ESP.restart(); break;
       default: break;
     }

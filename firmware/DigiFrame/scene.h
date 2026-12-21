@@ -17,7 +17,7 @@ int      prevHour       = -1;
 /* ---- scene-event director: one playful thing happens at a time ---- */
 enum SceneEvent { SCN_NONE, SCN_CRITTER, SCN_CHASE, SCN_DUO,
                   SCN_BIKE, SCN_F1, SCN_ROCKET, SCN_HERO,
-                  SCN_DBZ, SCN_WIZARD };
+                  SCN_DBZ, SCN_WIZARD, SCN_SHENLONG, SCN_SNITCH };
 SceneEvent sceneEvent    = SCN_NONE;
 int        sceneX        = -16;
 int        sceneX2       = 0;
@@ -481,6 +481,245 @@ void drawBroomWizard(int x, int y, uint32_t f) {
   dma->drawPixel(sx + 1, sy + (up ? -1 : 0), wing);
 }
 
+/* ---------- Dragon Ball Easter Egg: Shenlong emerald dragon ---------- */
+void drawShenlong(int x, int y, uint32_t f) {
+  uint16_t body  = dma->color565(35, 195, 85);
+  uint16_t bodyD = dma->color565(20, 130, 55);
+  uint16_t belly = dma->color565(235, 200, 90);
+  uint16_t horn  = dma->color565(250, 215, 110);
+  uint16_t eye   = dma->color565(255, 50, 45);
+  uint16_t ball  = dma->color565(255, 165, 25);
+
+  // Undulating serpentine dragon body (tail -> head, facing right)
+  for (int i = 0; i < 16; i++) {
+    int sx = x - 18 + i * 2;
+    int sy = y + (int)(sinf((f / 4.0f) - (i * 0.45f)) * 4.0f);
+    uint16_t c = (i % 3 == 0) ? bodyD : body;
+    dma->fillRect(sx, sy - 1, 2, 3, c);
+    dma->drawPixel(sx, sy + 2, belly);
+    if (i == 4 || i == 9) dma->drawPixel(sx, sy - 2, horn); // dorsal spikes
+  }
+
+  // Dragon head (at right end)
+  int hx = x + 14;
+  int hy = y + (int)(sinf((f / 4.0f) - (16 * 0.45f)) * 4.0f);
+  dma->fillRect(hx, hy - 2, 5, 4, body);
+  dma->drawFastHLine(hx + 4, hy, 3, body);       // snout
+  dma->drawPixel(hx + 2, hy - 1, eye);           // glowing red eye
+  dma->drawFastVLine(hx + 1, hy - 5, 3, horn);   // antler horn
+  dma->drawPixel(hx, hy - 6, horn);
+  dma->drawFastHLine(hx + 5, hy + 2, 3, belly);  // flowing whisker
+
+  // Sparkle trail / tiny dragon balls rising underneath
+  for (int b = 0; b < 3; b++) {
+    int bx = x - 12 + b * 10;
+    int by = y + 8 - ((f / 5 + b * 2) % 3);
+    dma->fillCircle(bx, by, 1, ball);
+    dma->drawPixel(bx, by, dma->color565(255, 70, 30));
+  }
+}
+
+/* ---------- Harry Potter Easter Egg: standalone zippy Golden Snitch ---------- */
+void drawSnitch(int x, int y, uint32_t f) {
+  uint16_t gold = dma->color565(255, 220, 60);
+  uint16_t wing = dma->color565(245, 250, 255);
+  int sy = y + (int)(sinf(f / 2.5f) * 5.0f);
+  bool up = (f % 2) == 0;
+  dma->fillCircle(x, sy, 1, gold);
+  dma->drawPixel(x - 2, sy + (up ? -2 : 0), wing);
+  dma->drawPixel(x - 3, sy + (up ? -3 : 0), wing);
+  dma->drawPixel(x + 2, sy + (up ? -2 : 0), wing);
+  dma->drawPixel(x + 3, sy + (up ? -3 : 0), wing);
+  if ((f / 2) % 2) dma->drawPixel(x - 5, sy, dma->color565(255, 240, 140));
+}
+
+/* ---------- mini bottom-right corner cameo (rotates with potted plant) ---------- */
+void drawPottedPlant(int x, int y, uint32_t f);
+void drawCornerSlot(uint32_t f) {
+  // 15 nostalgic anime / movie / show / retro-gaming icons (swaps every 25s)
+  uint32_t slot = (millis() / 25000UL) % 15;
+  switch (slot) {
+    case 0:  // Potted Plant (classic)
+      drawPottedPlant(41, 59, f);
+      break;
+    case 1:  // Wüstenfuchs (Fennec Fox)
+      sprFox(47, 61, f, true);
+      break;
+    case 2: { // Dragon Ball (4-star glowing ball)
+      int cx = 52, cy = 56;
+      uint16_t glow = ((f / 6) % 2) ? dma->color565(255, 200, 60) : dma->color565(255, 145, 20);
+      dma->fillCircle(cx, cy, 5, dma->color565(255, 155, 15));
+      dma->drawCircle(cx, cy, 5, glow);
+      dma->drawPixel(cx - 2, cy - 2, dma->color565(255, 235, 180));
+      dma->drawPixel(cx, cy - 1, dma->color565(220, 35, 25));
+      dma->drawPixel(cx - 2, cy + 1, dma->color565(220, 35, 25));
+      dma->drawPixel(cx + 2, cy + 1, dma->color565(220, 35, 25));
+      dma->drawPixel(cx, cy + 2, dma->color565(220, 35, 25));
+      break;
+    }
+    case 3: { // Mini Shenlong (emerald dragon curling up + golden horns)
+      uint16_t g = dma->color565(35, 195, 85), gd = dma->color565(20, 130, 55),
+               horn = dma->color565(250, 215, 110), eye = dma->color565(255, 50, 45),
+               belly = dma->color565(235, 200, 90);
+      int bob = (f / 6) % 2;
+      // Coiled body
+      dma->drawFastHLine(45, 61, 12, gd);
+      dma->drawFastHLine(46, 60, 10, g);
+      dma->drawFastHLine(47, 59, 8, belly);
+      dma->fillRect(50, 54 - bob, 3, 5, g);
+      // Dragon head facing left
+      dma->fillRect(46, 51 - bob, 6, 4, g);
+      dma->drawFastHLine(44, 53 - bob, 2, g);       // snout
+      dma->drawPixel(48, 52 - bob, eye);            // glowing red eye
+      dma->drawFastVLine(51, 48 - bob, 3, horn);    // antler
+      dma->drawPixel(52, 48 - bob, horn);
+      dma->drawFastHLine(43, 54 - bob, 2, belly);   // whisker
+      if ((f / 4) % 2) dma->drawPixel(55, 51, dma->color565(255, 215, 90)); // sparkle
+      break;
+    }
+    case 4:  // Harry Potter: Golden Snitch
+      drawSnitch(52, 55, f);
+      break;
+    case 5: { // Harry Potter: Round glasses & glowing lightning scar
+      uint16_t fr = dma->color565(220, 225, 240);
+      uint16_t gl = dma->color565(80, 160, 220);
+      uint16_t sc = ((f / 5) % 2) ? dma->color565(255, 230, 80) : dma->color565(255, 175, 45);
+      // Lightning bolt scar
+      dma->drawPixel(52, 48, sc); dma->drawPixel(51, 49, sc);
+      dma->drawFastHLine(51, 50, 3, sc);
+      dma->drawPixel(53, 51, sc); dma->drawPixel(52, 52, sc);
+      // Iconic round glasses
+      dma->drawCircle(47, 57, 3, fr); dma->drawCircle(57, 57, 3, fr);
+      dma->drawFastHLine(50, 57, 4, fr);
+      dma->drawPixel(46, 56, gl); dma->drawPixel(56, 56, gl);
+      break;
+    }
+    case 6: { // Pokémon: Pokéball
+      int cx = 52, cy = 56;
+      uint16_t red = dma->color565(235, 50, 55), wht = dma->color565(245, 245, 250),
+               blk = dma->color565(25, 25, 35);
+      dma->fillCircle(cx, cy, 5, wht);
+      for (int dx = -5; dx <= 5; dx++)
+        for (int dy = -5; dy <= -1; dy++)
+          if (dx*dx + dy*dy <= 26) dma->drawPixel(cx + dx, cy + dy, red);
+      dma->drawFastHLine(cx - 5, cy, 11, blk);
+      dma->fillCircle(cx, cy, 2, blk);
+      dma->drawPixel(cx, cy, ((f / 8) % 2) ? dma->color565(255, 255, 255) : dma->color565(180, 220, 255));
+      break;
+    }
+    case 7: { // Super Mario: Red Mushroom
+      uint16_t red = dma->color565(235, 45, 45), wht = dma->color565(250, 250, 250),
+               crm = dma->color565(245, 220, 180), eye = dma->color565(30, 25, 25);
+      int hop = ((f / 8) % 2);
+      dma->fillRoundRect(46, 51 - hop, 12, 6, 3, red);
+      dma->fillRect(48, 52 - hop, 2, 2, wht);
+      dma->fillRect(54, 52 - hop, 2, 2, wht);
+      dma->drawFastHLine(51, 51 - hop, 2, wht);
+      dma->fillRect(49, 57 - hop, 6, 4, crm);
+      dma->drawPixel(50, 58 - hop, eye); dma->drawPixel(53, 58 - hop, eye);
+      break;
+    }
+    case 8: { // Retro Arcade: Pac-Man
+      int cx = 52, cy = 56;
+      uint16_t y = dma->color565(255, 220, 40);
+      bool open = (f / 4) % 2;
+      dma->fillCircle(cx, cy, 5, y);
+      if (open) {
+        dma->fillTriangle(cx, cy, cx + 6, cy - 3, cx + 6, cy + 3, 0);
+      } else {
+        dma->drawFastHLine(cx, cy, 6, 0);
+      }
+      dma->drawPixel(cx, cy - 2, 0);
+      // Pellet dot
+      dma->fillRect(59, 55, 2, 2, dma->color565(255, 240, 210));
+      break;
+    }
+    case 9: { // Zelda: Glowing Triforce
+      uint16_t g1 = ((f / 6) % 2) ? dma->color565(255, 230, 65) : dma->color565(235, 185, 35);
+      dma->fillTriangle(52, 49, 49, 54, 55, 54, g1);
+      dma->fillTriangle(48, 55, 45, 60, 51, 60, g1);
+      dma->fillTriangle(56, 55, 53, 60, 59, 60, g1);
+      break;
+    }
+    case 10: { // Studio Ghibli: Mini Totoro
+      uint16_t gr = dma->color565(125, 130, 145), cr = dma->color565(245, 240, 220),
+               eye = dma->color565(25, 25, 30);
+      dma->fillRoundRect(46, 51, 11, 10, 4, gr);
+      dma->drawFastVLine(48, 48, 3, gr); dma->drawFastVLine(54, 48, 3, gr); // ears
+      dma->fillRoundRect(48, 55, 7, 6, 2, cr);                              // belly
+      dma->drawPixel(49, 56, gr); dma->drawPixel(51, 56, gr); dma->drawPixel(53, 56, gr);
+      dma->drawPixel(49, 53, cr); dma->drawPixel(53, 53, cr);               // eyes
+      dma->drawPixel(50, 53, eye); dma->drawPixel(54, 53, eye);
+      break;
+    }
+    case 11: { // Star Wars: Mini Grogu (big green ears + tan robe)
+      uint16_t grn = dma->color565(105, 185, 95), ear = dma->color565(215, 135, 140),
+               robe = dma->color565(175, 140, 100), eye = dma->color565(20, 15, 20);
+      dma->drawFastHLine(44, 53, 4, grn); dma->drawPixel(45, 54, ear);      // left ear
+      dma->drawFastHLine(56, 53, 4, grn); dma->drawPixel(58, 54, ear);      // right ear
+      dma->fillRoundRect(48, 51, 8, 5, 2, grn);                             // head
+      dma->drawPixel(50, 53, eye); dma->drawPixel(53, 53, eye);             // big dark eyes
+      dma->fillRect(48, 56, 8, 5, robe);                                    // robe
+      dma->drawFastHLine(49, 56, 6, dma->color565(210, 180, 135));          // collar
+      break;
+    }
+    case 12: { // Pokémon: Mini Pikachu
+      uint16_t y = dma->color565(255, 220, 45), blk = dma->color565(25, 20, 20),
+               chk = dma->color565(245, 65, 65);
+      int earBob = (f / 8) % 2;
+      // Ears with black tips
+      dma->drawFastVLine(47, 48 + earBob, 4, y); dma->drawPixel(47, 48 + earBob, blk);
+      dma->drawFastVLine(48, 49 + earBob, 3, y);
+      dma->drawFastVLine(56, 48, 4, y); dma->drawPixel(56, 48, blk);
+      dma->drawFastVLine(55, 49, 3, y);
+      // Head + body
+      dma->fillRoundRect(47, 52, 10, 8, 2, y);
+      dma->drawPixel(49, 54, blk); dma->drawPixel(54, 54, blk);             // eyes
+      dma->drawPixel(51, 56, blk); dma->drawPixel(52, 56, blk);             // nose/mouth
+      dma->drawPixel(48, 56, chk); dma->drawPixel(55, 56, chk);             // red cheeks
+      break;
+    }
+    case 13: { // Naruto: Konoha headband + spiky blonde hair + whiskers
+      uint16_t hair = dma->color565(255, 215, 50), skin = dma->color565(250, 205, 165),
+               band = dma->color565(45, 65, 135), plate = dma->color565(210, 220, 235),
+               eye = dma->color565(40, 145, 240), w = dma->color565(180, 120, 85);
+      // Spiky blonde hair
+      dma->fillRect(47, 49, 10, 3, hair);
+      dma->drawPixel(48, 48, hair); dma->drawPixel(51, 47, hair);
+      dma->drawPixel(54, 48, hair); dma->drawPixel(56, 49, hair);
+      // Headband with silver Konoha plate
+      dma->drawFastHLine(47, 52, 10, band);
+      dma->fillRect(49, 51, 6, 2, plate);
+      // Face + blue eyes + whisker marks
+      dma->fillRect(48, 53, 8, 7, skin);
+      dma->drawPixel(49, 55, eye); dma->drawPixel(54, 55, eye);
+      dma->drawPixel(48, 57, w); dma->drawPixel(48, 58, w);                 // left whiskers
+      dma->drawPixel(55, 57, w); dma->drawPixel(55, 58, w);                 // right whiskers
+      break;
+    }
+    default: { // Black Clover: Nero (tiny anti-bird with red horns)
+      uint16_t body = dma->color565(35, 38, 60), hi = dma->color565(70, 75, 110),
+               horn = dma->color565(225, 45, 55), eye = dma->color565(255, 245, 210),
+               beak = dma->color565(245, 190, 60);
+      int flap = (f / 4) % 2;
+      // Red horns
+      dma->drawPixel(49, 49, horn); dma->drawPixel(50, 50, horn);
+      dma->drawPixel(54, 49, horn); dma->drawPixel(53, 50, horn);
+      // Round anti-bird body + flapping wings
+      dma->fillRoundRect(48, 51, 8, 8, 3, body);
+      dma->drawPixel(46, 54 - flap, hi); dma->drawPixel(47, 54, body);
+      dma->drawPixel(57, 54 - flap, hi); dma->drawPixel(56, 54, body);
+      // White belly + cute eyes + beak
+      dma->drawFastHLine(50, 57, 4, dma->color565(215, 220, 235));
+      dma->drawPixel(50, 53, eye); dma->drawPixel(53, 53, eye);
+      dma->drawPixel(51, 55, beak); dma->drawPixel(52, 55, beak);
+      // Tail feathers
+      dma->drawPixel(50, 59, body); dma->drawPixel(53, 59, body);
+      break;
+    }
+  }
+}
+
 /* ---------- persistent potted plant, a different bloom each day ---------- */
 uint32_t nextBloomVisitAt = 45000;
 bool     bloomVisiting = false;
@@ -938,15 +1177,17 @@ void drawAmbient() {
   if (!night) {
     if (sceneEvent == SCN_NONE && millis() > nextSceneAt) {
       uint32_t r = esp_random() % 100;
-      if      (r < 42) sceneEvent = SCN_CRITTER;
-      else if (r < 51) sceneEvent = SCN_CHASE;
-      else if (r < 59) sceneEvent = SCN_DUO;
-      else if (r < 68) sceneEvent = SCN_BIKE;
-      else if (r < 76) sceneEvent = SCN_F1;
-      else if (r < 83) sceneEvent = SCN_ROCKET;
-      else if (r < 89) sceneEvent = SCN_HERO;
-      else if (r < 95) sceneEvent = SCN_DBZ;
-      else             sceneEvent = SCN_WIZARD;
+      if      (r < 36) sceneEvent = SCN_CRITTER;
+      else if (r < 44) sceneEvent = SCN_CHASE;
+      else if (r < 52) sceneEvent = SCN_DUO;
+      else if (r < 60) sceneEvent = SCN_BIKE;
+      else if (r < 68) sceneEvent = SCN_F1;
+      else if (r < 75) sceneEvent = SCN_ROCKET;
+      else if (r < 81) sceneEvent = SCN_HERO;
+      else if (r < 87) sceneEvent = SCN_DBZ;
+      else if (r < 92) sceneEvent = SCN_SHENLONG;
+      else if (r < 96) sceneEvent = SCN_WIZARD;
+      else             sceneEvent = SCN_SNITCH;
       sceneX = -16; sceneX2 = PANEL_W + 16; sceneActing = false; sceneActUntil = 0; duoPhase = 0;
       uint32_t sr = esp_random() % 100;
       if (sr < 35)      activeSprite = -1;                           // cat
@@ -1044,6 +1285,18 @@ void drawAmbient() {
         sceneX += 2;
         if (sceneX > PANEL_W + 14) { sceneEvent = SCN_NONE;
           nextSceneAt = millis() + (32000UL + esp_random() % 30000UL); }
+        break;
+      case SCN_SHENLONG:
+        drawShenlong(sceneX, TOP + 12, frameNo);
+        sceneX += 1;
+        if (sceneX > PANEL_W + 24) { sceneEvent = SCN_NONE;
+          nextSceneAt = millis() + (38000UL + esp_random() % 32000UL); }
+        break;
+      case SCN_SNITCH:
+        drawSnitch(sceneX, TOP + 12, frameNo);
+        sceneX += 3;
+        if (sceneX > PANEL_W + 12) { sceneEvent = SCN_NONE;
+          nextSceneAt = millis() + (26000UL + esp_random() % 26000UL); }
         break;
       default: break;
     }
@@ -1419,7 +1672,10 @@ void renderClock() {
   if (!isNightMode) {
     String calCheck;
     bool hasCal = getNextCalendarEvent(calCheck);
-    if (hasCal) {
+    if (sceneEvent != SCN_NONE) {
+      // Active cameo/easter egg gets the full unobstructed stage!
+      drawAmbient();
+    } else if (hasCal) {
       String cdLbl; int cdDays = 0; uint16_t cdCol = 0;
       if (getActiveCountdown(cdLbl, cdDays, cdCol) && ((millis() / 6000UL) % 3 == 2)) {
         drawAmbient();
@@ -1469,7 +1725,7 @@ void renderClock() {
   }
 
   if (!isNightMode) {
-    drawPottedPlant(41, 59, frameNo);       // wider pot fills the right column edge-to-edge
+    drawCornerSlot(frameNo);                // rotates potted plant with mini fox, dragon ball & snitch
   }
   drawIndicators(frameNo, isNightMode);
   dma->flipDMABuffer();                   // present completed back buffer atomically
@@ -1497,11 +1753,13 @@ void triggerSceneEventByName(const String &rawName) {
   else if (nm == "rocket")     { sceneEvent = SCN_ROCKET; }
   else if (nm == "hero")       { sceneEvent = SCN_HERO; }
   else if (nm == "dragonball") { sceneEvent = SCN_DBZ; }
+  else if (nm == "shenlong")   { sceneEvent = SCN_SHENLONG; }
   else if (nm == "wizard")     { sceneEvent = SCN_WIZARD; }
+  else if (nm == "snitch")     { sceneEvent = SCN_SNITCH; }
   else {
     SceneEvent opts[] = { SCN_CRITTER, SCN_CHASE, SCN_DUO, SCN_BIKE, SCN_F1,
-                          SCN_ROCKET, SCN_HERO, SCN_DBZ, SCN_WIZARD };
-    sceneEvent = opts[esp_random() % 9];
+                          SCN_ROCKET, SCN_HERO, SCN_DBZ, SCN_SHENLONG, SCN_WIZARD, SCN_SNITCH };
+    sceneEvent = opts[esp_random() % 11];
     activeSprite = (esp_random() % 3 == 0) ? 7 : ((esp_random() % 2 == 0) ? -1 : (int)(esp_random() % NUM_SPRITES));
   }
   if (mode != MODE_SETUP && mode != MODE_CELEBRATE) {

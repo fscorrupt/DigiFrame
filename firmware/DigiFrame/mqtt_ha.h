@@ -99,7 +99,8 @@ void mqttPublishDiscovery() {
     opts.add("Penguin"); opts.add("Frog"); opts.add("Ghost"); opts.add("Duck");
     opts.add("Robot"); opts.add("Buddy"); opts.add("Chase"); opts.add("Duo");
     opts.add("Bike"); opts.add("F1"); opts.add("Rocket"); opts.add("Hero");
-    opts.add("DragonBall"); opts.add("Wizard");
+    opts.add("DragonBall"); opts.add("Shenlong"); opts.add("Wizard");
+    opts.add("Snitch");
     mqttPubDisco("select", "scene", d); }
   { JsonDocument d; d["name"] = "Random Cameos"; d["uniq_id"] = mqttIdStr + "_cameos";
     d["cmd_t"] = mqttBase + "/cameos/set"; d["stat_t"] = mqttBase + "/cameos";

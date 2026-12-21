@@ -104,7 +104,9 @@ pre{background:#070a12;border:1px solid var(--bd);padding:10px;border-radius:10p
           <option value=Ghost>Ghost</option><option value=Duck>Duck</option><option value=Robot>Robot</option>
           <option value=Buddy>Buddy</option><option value=Chase>Chase</option><option value=Duo>Duo</option>
           <option value=Bike>Bike</option><option value=F1>F1</option><option value=Rocket>Rocket</option>
-          <option value=Hero>Hero</option><option value=DragonBall>DragonBall</option><option value=Wizard>Wizard</option>
+          <option value=Hero>Hero</option><option value=DragonBall>DragonBall</option>
+          <option value=Shenlong>Shenlong</option><option value=Wizard>Wizard</option>
+          <option value=Snitch>Snitch</option>
         </select>
       </div>
     </div>
@@ -382,6 +384,22 @@ function cmpVer(a,b){
  for(let i=0;i<3;i++){if((pa[i]||0)>(pb[i]||0))return 1;if((pa[i]||0)<(pb[i]||0))return -1;}
  return 0;
 }
+async function otaGh(url,tag){
+ if(!confirm('Download and flash '+tag+' directly from GitHub and reboot?'))return;
+ $('ost').style.color='#38bdf8';
+ $('ost').textContent='Downloading & flashing '+tag+'... (takes ~30s, display shows OTA...)';
+ try{
+  let r=await fetch('/api/ota/github',{method:'POST',body:new URLSearchParams({url})});
+  if(r.ok){
+   $('ost').style.color='#34d399';
+   $('ost').textContent='Update started — rebooting in ~30s...';
+   setTimeout(()=>location.reload(),35000);
+  }else{
+   $('ost').style.color='#f87171';
+   $('ost').textContent=await r.text();
+  }
+ }catch(e){$('ost').style.color='#f87171';$('ost').textContent='Request failed';}
+}
 async function checkUpd(){
  let el=$('updSt');el.textContent='Checking GitHub...';el.style.color='';
  try{
@@ -392,7 +410,7 @@ async function checkUpd(){
   if(cmpVer(tag,curFw)>0){
    let as=j.assets||[],bin=as.find(a=>a.name&&/update.*\.bin$/i.test(a.name))||as.find(a=>a.name&&a.name.endsWith('.bin')&&!/fullflash/i.test(a.name));
    el.style.color='#facc15';
-   el.innerHTML=`Update available: <b>${tag}</b> (current v${curFw}) &middot; <a href="${j.html_url}" target=_blank style="color:#60a5fa">Release</a>`+(bin?` &middot; <a href="${bin.browser_download_url}" target=_blank style="color:#34d399">Download .bin</a>`:'');
+   el.innerHTML=`Update available: <b>${tag}</b> (current v${curFw}) &middot; <a href="${j.html_url}" target=_blank style="color:#60a5fa">Release</a>`+(bin?` &middot; <a href="${bin.browser_download_url}" target=_blank style="color:#94a3b8">Download</a> <button type=button style="padding:3px 9px;font-size:11px;margin-left:4px;background:#10b981;color:#052e16;font-weight:700" onclick="otaGh('${bin.browser_download_url}','${tag}')">&#9889; Install Now</button>`:'');
   }else{
    el.style.color='#34d399';
    el.textContent='Up to date (v'+(curFw||tag)+').';
@@ -1029,6 +1047,16 @@ void setupWeb() {
     web.send(200, "text/plain", "rebooting");
     delay(300);
     ESP.restart();
+  });
+  web.on("/api/ota/github", HTTP_POST, []() {
+    String url = web.arg("url");
+    if (!url.startsWith("https://github.com/fscorrupt/DigiFrame-HA/releases/download/") ||
+        !url.endsWith(".bin") || url.indexOf("fullflash") >= 0) {
+      web.send(400, "text/plain", "Invalid release asset URL");
+      return;
+    }
+    postAction(CMD_OTA_URL, url);
+    web.send(200, "text/plain", "OTA started");
   });
   web.on("/api/raw", HTTP_POST, []() {
     if (rawUploadOffset == GIF_CANVAS_BYTES) {
