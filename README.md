@@ -1,3 +1,5 @@
+![DigiFrame HA Banner](images/digiframe-ha-banner.png)
+
 # DigiFrame HA ⏰🏠
 
 A **64×64 HUB75 LED matrix smart display & Home Assistant status panel** running on an ESP32-S3. It turns an inexpensive P2.5 LED matrix into a living smart-home display with a modern 4-tab Web UI, real-time browser matrix capture, 19 auto-discovered Home Assistant entities, prioritized rich alerts, corner status dots, live progress-bar widgets, rotating mini-pages, holiday & custom countdowns, local indoor/outdoor sensors, color-coded calendars, and 64×64 raw image streaming.
