@@ -1,7 +1,7 @@
 /* DigiFrame — user config + pin map (compile-time DEFAULTS; runtime overrides live in /config.json on LittleFS) */
 #pragma once
 
-#define FW_VERSION "2.0.4"
+#define FW_VERSION "2.0.5"
 
 /**********************  1. USER CONFIG  ******************************/
 #define WIFI_SSID "YOUR_WIFI_SSID"
