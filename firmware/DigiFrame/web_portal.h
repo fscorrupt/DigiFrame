@@ -365,7 +365,7 @@ function cmpVer(a,b){
 async function checkUpd(){
  let el=$('updSt');el.textContent='Checking GitHub...';el.style.color='';
  try{
-  let r=await fetch('https://api.github.com/repos/fscorrupt/DigiFrame/releases/latest');
+  let r=await fetch('https://api.github.com/repos/fscorrupt/DigiFrame-HA/releases/latest');
   if(r.status===404){el.textContent='No published release yet (running v'+(curFw||'?')+').';return;}
   if(!r.ok)throw new Error('HTTP '+r.status);
   let j=await r.json(),tag=j.tag_name||j.name||'';
