@@ -208,6 +208,9 @@ void saveConfig() {
   d["cT"] = theme.tempHex;
   d["cCtm"] = theme.calTimeHex;
   d["theme"] = currentThemePreset;
+  d["cdMode"]  = cfgCdMode;
+  d["cdDate"]  = cfgCdDate;
+  d["cdLabel"] = cfgCdLabel;
   File f = LittleFS.open("/config.json", "w");
   serializeJson(d, f);
   f.close();
@@ -271,6 +274,9 @@ void loadConfig() {
     if (d["cT"].is<const char*>()) theme.tempHex = d["cT"].as<String>();
     if (d["cCtm"].is<const char*>()) theme.calTimeHex = d["cCtm"].as<String>();
     if (d["theme"].is<const char*>()) currentThemePreset = d["theme"].as<String>();
+    if (d["cdMode"].is<const char*>())  cfgCdMode  = d["cdMode"].as<String>();
+    if (d["cdDate"].is<const char*>())  cfgCdDate  = d["cdDate"].as<String>();
+    if (d["cdLabel"].is<const char*>()) cfgCdLabel = d["cdLabel"].as<String>();
     
     applyThemeColors();
   }

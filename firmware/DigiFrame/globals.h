@@ -116,6 +116,11 @@ uint8_t       cfgNightEnd2   = 7;    // 0-23 (default 07:00)
 uint8_t       cfgNightDays2  = 0;    // bitmask 0=Sun..6=Sat (0 = disabled)
 uint8_t       cfgNightOverride = 0;  // 0=Auto, 1=Force ON, 2=Force OFF
 
+/* holiday & custom countdown settings (persisted in /config.json) */
+String        cfgCdMode  = "auto";   // "off", "auto", "xmas", "newyear", "custom"
+String        cfgCdDate  = "";       // "YYYY-MM-DD" for custom countdown
+String        cfgCdLabel = "";       // e.g. "Urlaub", "Ferien"
+
 /* defined in later headers, called from the tasks below */
 void fetchWeather();
 void startCelebration(const String &type, const String &message);
@@ -131,7 +136,7 @@ enum ActionCmd {
   CMD_BRIGHTNESS, CMD_BRIGHTNESS_TEMP, CMD_TEST, CMD_NIGHTMODE,
   CMD_POWER, CMD_NOTIFY_JSON, CMD_WIDGET_JSON, CMD_INDICATOR_JSON,
   CMD_SENSORS_JSON, CMD_PAGE_JSON, CMD_TIMER_JSON, CMD_THEME, CMD_CAMEOS,
-  CMD_SCENE_EVENT, CMD_REBOOT
+  CMD_SCENE_EVENT, CMD_COUNTDOWN_MODE, CMD_REBOOT
 };
 struct ActionRequest {
   ActionCmd  cmd     = CMD_NONE;

@@ -97,11 +97,14 @@ pre{background:#070a12;border:1px solid var(--bd);padding:10px;border-radius:10p
           <button id=nm1 onclick="setNm(1)">On</button>
           <button id=nm2 onclick="setNm(2)">Off</button>
         </div>
-        <select id=scnSel onchange="if(this.value){api('scene','v='+this.value);this.value=''}" style="width:130px">
+        <select id=scnSel onchange="if(this.value){api('scene','v='+this.value);this.value=''}" style="width:140px">
           <option value="">Scene Event...</option>
-          <option value=Random>Random</option><option value=Cat>Cat</option><option value=Chase>Chase</option>
-          <option value=Duo>Duo</option><option value=Bike>Bike</option><option value=F1>F1</option>
-          <option value=Rocket>Rocket</option><option value=Hero>Hero</option>
+          <option value=Random>Random</option><option value=Fox>Fox</option><option value=Cat>Cat</option>
+          <option value=Bunny>Bunny</option><option value=Penguin>Penguin</option><option value=Frog>Frog</option>
+          <option value=Ghost>Ghost</option><option value=Duck>Duck</option><option value=Robot>Robot</option>
+          <option value=Buddy>Buddy</option><option value=Chase>Chase</option><option value=Duo>Duo</option>
+          <option value=Bike>Bike</option><option value=F1>F1</option><option value=Rocket>Rocket</option>
+          <option value=Hero>Hero</option><option value=DragonBall>DragonBall</option><option value=Wizard>Wizard</option>
         </select>
       </div>
     </div>
@@ -164,6 +167,23 @@ pre{background:#070a12;border:1px solid var(--bd);padding:10px;border-radius:10p
         <input id=em placeholder="Celebration message" style="flex:1;min-width:140px">
         <button onclick="addEv()">Add / Update</button>
       </div>
+    </div>
+
+    <div class=card>
+      <h2>Countdown (Holidays &amp; Custom)</h2>
+      <div class=row>
+        <select id=cdMode onchange="updCdUi()">
+          <option value=auto>Auto (Xmas / Neujahr / Custom)</option>
+          <option value=xmas>Weihnachten (24.12.)</option>
+          <option value=newyear>Silvester / Neujahr</option>
+          <option value=custom>Custom Event</option>
+          <option value=off>Aus</option>
+        </select>
+        <input id=cdLabel placeholder="Name (z.B. Urlaub)" maxlength=16 style="width:150px">
+        <input id=cdDate type=date style="width:145px">
+        <button onclick="saveCd()">Save</button>
+      </div>
+      <div id=cdInfo class=hint style="margin-top:6px"></div>
     </div>
   </div></section>
 
@@ -401,6 +421,29 @@ async function restoreCfg(){
  $('cfgUp').value='';
 }
 function togglePower(){let pb=$('pwrBtn');api('power','v='+(pb.dataset.on==='0'?'1':'0'));}
+function updCdUi(){
+ let m=$('cdMode').value,d=$('cdDate').value,l=$('cdLabel').value.trim(),info=$('cdInfo');
+ let showC=(m==='custom'||m==='auto');
+ $('cdLabel').style.display=showC?'':'none';
+ $('cdDate').style.display=showC?'':'none';
+ let txt='';
+ if(m==='off')txt='Countdown deaktiviert.';
+ else if(m==='xmas')txt='Zeigt Tage bis 24.12. (Heiligabend).';
+ else if(m==='newyear')txt='Zeigt Tage bis 01.01. + 60-Sekunden-Finale an Silvester.';
+ else if(m==='auto')txt='Dez 1–24: XMAS • Dez 25–31: Neujahr (+ 60s-Finale) • sonst: Custom Event.';
+ else if(d){
+  let t=new Date(d+'T12:00:00'),n=new Date();n.setHours(12,0,0,0);
+  let diff=Math.round((t-n)/86400000);
+  txt=(diff<0)?'Datum liegt in der Vergangenheit.':(diff===0?((l||'Event')+' ist heute!'):(diff+' Tage bis '+(l||'Event')+'.'));
+ }else txt='Bitte Datum wählen und speichern.';
+ info.textContent=txt;
+}
+async function saveCd(){
+ let b=new URLSearchParams({mode:$('cdMode').value,date:$('cdDate').value,label:$('cdLabel').value.trim()});
+ let r=await fetch('/api/countdown',{method:'POST',body:b});
+ updCdUi();
+ if(r.ok)$('cdInfo').textContent+=' (gespeichert)';
+}
 async function loadCfg(){try{let r=await fetch('/api/config'),j=await r.json();
  $('ws').placeholder=j.ssid?('SSID: '+j.ssid):'WiFi SSID';
  if(j.bright!==undefined){$('b').value=j.bright;$('bVal').textContent=j.bright;}
@@ -409,6 +452,10 @@ async function loadCfg(){try{let r=await fetch('/api/config'),j=await r.json();
  $('tfm').value=j['24h']?'1':'0';$('rot').value=j.rot;$('lang').value=j.lang;
  $('mqe').checked=!!j.mqttEn;if(j.mqttHost)$('mqh').value=j.mqttHost;if(j.mqttPort)$('mqp').value=j.mqttPort;if(j.mqttUser)$('mqu').value=j.mqttUser;
  $('cord').value=j.cord||0;if(j.cdepth)$('cdepth').value=j.cdepth;
+ if(j.cdMode){$('cdMode').value=j.cdMode;}
+ if(j.cdDate!==undefined)$('cdDate').value=j.cdDate;
+ if(j.cdLabel!==undefined)$('cdLabel').value=j.cdLabel;
+ updCdUi();
  if(j.timezone){
   let s=$('tzSel'),f=false;
   for(let i=0;i<s.options.length;i++){if(s.options[i].value===j.timezone){s.selectedIndex=i;f=true;break;}}
@@ -962,6 +1009,22 @@ void setupWeb() {
     triggerSceneEventByName(web.arg("v"));
     web.send(200, "text/plain", "ok");
   });
+  web.on("/api/countdown", HTTP_POST, []() {
+    if (web.hasArg("mode")) {
+      String m = web.arg("mode"); m.trim(); m.toLowerCase();
+      if (m == "off" || m == "xmas" || m == "newyear" || m == "custom" || m == "auto")
+        cfgCdMode = m;
+    }
+    if (web.hasArg("date"))  cfgCdDate  = web.arg("date");
+    if (web.hasArg("label")) {
+      String lbl = web.arg("label"); lbl.trim();
+      if (lbl.length() > 16) lbl = lbl.substring(0, 16);
+      cfgCdLabel = lbl;
+    }
+    markConfigDirty();
+    mqttStateDirty = true;
+    web.send(200, "text/plain", "ok");
+  });
   web.on("/api/reboot", HTTP_POST, []() {
     web.send(200, "text/plain", "rebooting");
     delay(300);
@@ -1044,6 +1107,9 @@ void setupWeb() {
                      ",\"cD\":\"" + theme.dateHex + "\"" +
                      ",\"cT\":\"" + theme.tempHex + "\"" +
                      ",\"cCtm\":\"" + theme.calTimeHex + "\"" +
+                     ",\"cdMode\":\"" + cfgCdMode + "\"" +
+                     ",\"cdDate\":\"" + cfgCdDate + "\"" +
+                     ",\"cdLabel\":\"" + cfgCdLabel + "\"" +
                      "}");
     web.send(200, "application/json", cfg);
   });

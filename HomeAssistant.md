@@ -1,6 +1,6 @@
 # Home Assistant Integration Guide
 
-DigiFrame HA integrates deeply with Home Assistant (HA) via MQTT Discovery and REST API. This guide covers all 18 auto-discovered entities, rich `notify` alerts, corner `indicator` dots, clock-friendly rotating `page` cards, full-screen `widget` screens, local `sensors`, color-coded calendars, adaptive brightness, and live 64×64 image/capture APIs.
+DigiFrame HA integrates deeply with Home Assistant (HA) via MQTT Discovery and REST API. This guide covers all 19 auto-discovered entities, rich `notify` alerts, corner `indicator` dots, clock-friendly rotating `page` cards, full-screen `widget` screens, local `sensors`, color-coded calendars, adaptive brightness, and live 64×64 image/capture APIs.
 
 ## 1. Calendar Automation
 DigiFrame can display upcoming calendar events on the bottom of the clock face. To avoid memory issues, Home Assistant fetches the calendar and pushes only the necessary text to the frame.
@@ -151,6 +151,7 @@ Once MQTT is enabled, DigiFrame registers the following entities under one devic
 | `select.digiframe_play_gif` | Select | Play any uploaded `.gif` or `Off` to stop |
 | `select.digiframe_theme_preset` | Select | `Custom`, `Pastel`, `Cyberpunk`, `Warm`, `Ocean`, `Forest`, `Alarm`, `Christmas` |
 | `select.digiframe_scene_event` | Select | Trigger `Random`, `Fox`, `Cat`, `Bunny`, `Penguin`, `Frog`, `Ghost`, `Duck`, `Robot`, `Buddy`, `Chase`, `Duo`, `Bike`, `F1`, `Rocket`, `Hero`, `DragonBall`, `Wizard` |
+| `select.digiframe_countdown` | Select | Holiday & custom countdown mode: `Auto`, `Christmas`, `New Year`, `Custom`, `Off` |
 | `switch.digiframe_random_cameos` | Switch | Toggle random character GIF cameos |
 | `button.digiframe_celebrate` | Button | Start celebration mode |
 | `button.digiframe_back_to_clock` | Button | Clear alerts/widgets and return to clock |

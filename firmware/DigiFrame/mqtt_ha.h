@@ -105,6 +105,12 @@ void mqttPublishDiscovery() {
     d["cmd_t"] = mqttBase + "/cameos/set"; d["stat_t"] = mqttBase + "/cameos";
     d["pl_on"] = "ON"; d["pl_off"] = "OFF"; d["icon"] = "mdi:animation-play";
     mqttPubDisco("switch", "cameos", d); }
+  { JsonDocument d; d["name"] = "Countdown"; d["uniq_id"] = mqttIdStr + "_countdown";
+    d["cmd_t"] = mqttBase + "/countdown/set"; d["stat_t"] = mqttBase + "/countdown";
+    d["icon"] = "mdi:calendar-clock";
+    JsonArray opts = d["options"].to<JsonArray>();
+    opts.add("Auto"); opts.add("Christmas"); opts.add("New Year"); opts.add("Custom"); opts.add("Off");
+    mqttPubDisco("select", "countdown", d); }
   { JsonDocument d; d["name"] = "Celebrate"; d["uniq_id"] = mqttIdStr + "_celebrate";
     d["cmd_t"] = mqttBase + "/celebrate/set"; mqttPubDisco("button", "celebrate", d); }
   { JsonDocument d; d["name"] = "Back to clock"; d["uniq_id"] = mqttIdStr + "_stop";
@@ -156,6 +162,12 @@ void mqttPublishState(bool force) {
   mqttClient.publish((mqttBase + "/playgif").c_str(), gifState.c_str(), true);
   mqttClient.publish((mqttBase + "/theme").c_str(), currentThemePreset.c_str(), true);
   mqttClient.publish((mqttBase + "/cameos").c_str(), charEveryMs > 0 ? "ON" : "OFF", true);
+  const char* cdState = "Auto";
+  if      (cfgCdMode == "off")     cdState = "Off";
+  else if (cfgCdMode == "xmas")    cdState = "Christmas";
+  else if (cfgCdMode == "newyear") cdState = "New Year";
+  else if (cfgCdMode == "custom")  cdState = "Custom";
+  mqttClient.publish((mqttBase + "/countdown").c_str(), cdState, true);
   mqttClient.publish((mqttBase + "/night_active").c_str(), isNightMode ? "ON" : "OFF", true);
   mqttClient.publish((mqttBase + "/rssi").c_str(), String(WiFi.RSSI()).c_str(), true);
   mqttClient.publish((mqttBase + "/heap").c_str(), String(ESP.getFreeHeap() / 1024).c_str(), true);
@@ -208,6 +220,7 @@ void mqttCallback(char *topic, byte *payload, unsigned int len) {
     postAction(CMD_CAMEOS, "", "", on ? 1 : 0);
   }
   else if (t.endsWith("/scene/set"))           postAction(CMD_SCENE_EVENT, v);
+  else if (t.endsWith("/countdown/set"))       postAction(CMD_COUNTDOWN_MODE, v);
   else if (t.endsWith("/reboot/set"))          postAction(CMD_REBOOT);
   logLine("MQTT cmd: " + t + " = " + (v.length() > 60 ? v.substring(0, 60) + "..." : v));
 }
@@ -244,6 +257,7 @@ bool mqttReconnect() {
   mqttClient.subscribe((mqttBase + "/theme/set").c_str());
   mqttClient.subscribe((mqttBase + "/cameos/set").c_str());
   mqttClient.subscribe((mqttBase + "/scene/set").c_str());
+  mqttClient.subscribe((mqttBase + "/countdown/set").c_str());
   mqttClient.subscribe((mqttBase + "/reboot/set").c_str());
   mqttPublishDiscovery();
   mqttPublishState(true);

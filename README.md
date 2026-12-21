@@ -1,6 +1,6 @@
 # DigiFrame HA ⏰🏠
 
-A **64×64 HUB75 LED matrix smart display & Home Assistant status panel** running on an ESP32-S3. It turns an inexpensive P2.5 LED matrix into a living smart-home display with a modern 4-tab Web UI, real-time browser matrix capture, 18 auto-discovered Home Assistant entities, prioritized rich alerts, corner status dots, live progress-bar widgets, rotating mini-pages, local indoor/outdoor sensors, color-coded calendars, and 64×64 raw image streaming.
+A **64×64 HUB75 LED matrix smart display & Home Assistant status panel** running on an ESP32-S3. It turns an inexpensive P2.5 LED matrix into a living smart-home display with a modern 4-tab Web UI, real-time browser matrix capture, 19 auto-discovered Home Assistant entities, prioritized rich alerts, corner status dots, live progress-bar widgets, rotating mini-pages, holiday & custom countdowns, local indoor/outdoor sensors, color-coded calendars, and 64×64 raw image streaming.
 
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
 [![Firmware](https://img.shields.io/badge/firmware-v2.0.1-ff5078)](firmware/DigiFrame/config.h)
@@ -50,7 +50,7 @@ The entire on-device UI runs from ESP32 PROGMEM with zero external CDN dependenc
 |---|---|---|
 | **Web Dashboard** | Single basic form page | **Modern 4-tab responsive UI** (`Live`, `Media`, `Display`, `System`) + animated GIF grid + telemetry bar |
 | **Live Screen Capture** | — (photo only) | **PSRAM shadow framebuffer** + `GET /api/frame` + **Live LED preview, `512×512` PNG & WebM export** |
-| **Home Assistant Entities** | 8 basic MQTT entities | **18 MQTT Discovery entities** incl. `light` (power+bri), `theme`, `scene`, `cameos`, `reboot`, `night_active`, diagnostics & `Visit` link |
+| **Home Assistant Entities** | 8 basic MQTT entities | **19 MQTT Discovery entities** incl. `light` (power+bri), `theme`, `scene`, `countdown`, `cameos`, `reboot`, `night_active`, diagnostics & `Visit` link |
 | **Notifications** | Plain scrolling text (fixed peach color, manual stop) | **6-slot Priority Queue** (`0–2`), auto-TTL, custom colors/bg/border, blinking frame, `wake` override, `tag` clear & GIF overlay |
 | **Status Indicator Dots** | — | **4 corner 2×2 px dots** (`indicator/1..4`) with solid/blink & optional Night Mode visibility |
 | **Timers, Widgets & Pages** | — | **Compact Clock-Overlay Timer (`timer`)**, **Live Progress Widget** (`widget`) & **rotating carousel pages** (`page`) |
@@ -197,7 +197,7 @@ data:
 | Category | Entities |
 |---|---|
 | **Display & Themes** | `light.digiframe_display`, `number.digiframe_brightness`, `select.digiframe_night_mode`, `select.digiframe_theme_preset`, `switch.digiframe_random_cameos` |
-| **Playback & Actions** | `text.digiframe_message`, `select.digiframe_play_gif`, `select.digiframe_scene_event`, `button.digiframe_celebrate`, `button.digiframe_back_to_clock`, `button.digiframe_reboot` |
+| **Playback & Actions** | `text.digiframe_message`, `select.digiframe_play_gif`, `select.digiframe_scene_event`, `select.digiframe_countdown`, `button.digiframe_celebrate`, `button.digiframe_back_to_clock`, `button.digiframe_reboot` |
 | **State & Diagnostics** | `sensor.digiframe_mode`, `sensor.digiframe_temperature`, `binary_sensor.digiframe_night_mode_active`, `sensor.digiframe_wifi_signal`, `sensor.digiframe_free_heap`, `sensor.digiframe_uptime`, `sensor.digiframe_reset_reason` |
 
 ---

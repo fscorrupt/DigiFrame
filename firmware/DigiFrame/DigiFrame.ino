@@ -321,6 +321,17 @@ void loop() {
       case CMD_THEME:           ctlApplyThemePreset(req.strArg);              break;
       case CMD_CAMEOS:          ctlSetInterval(req.intArg ? 10 : 0);          break;
       case CMD_SCENE_EVENT:     triggerSceneEventByName(req.strArg);          break;
+      case CMD_COUNTDOWN_MODE: {
+        String m = req.strArg; m.trim(); m.toLowerCase();
+        if      (m == "off")                           cfgCdMode = "off";
+        else if (m == "xmas" || m == "christmas")      cfgCdMode = "xmas";
+        else if (m == "newyear" || m == "new year")    cfgCdMode = "newyear";
+        else if (m == "custom")                        cfgCdMode = "custom";
+        else                                           cfgCdMode = "auto";
+        markConfigDirty();
+        mqttStateDirty = true;
+        break;
+      }
       case CMD_REBOOT:          logLine("Reboot via MQTT"); delay(200); ESP.restart(); break;
       default: break;
     }

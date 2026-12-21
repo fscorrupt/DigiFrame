@@ -1154,8 +1154,142 @@ void drawWeatherBg() {
   }
 }
 
+/* ---------- Holiday & Custom Countdown helper ---------- */
+static int cdDaysUntil(int targetY, int targetM, int targetD) {
+  struct tm tNow = tmNow;
+  tNow.tm_hour = 12; tNow.tm_min = 0; tNow.tm_sec = 0; tNow.tm_isdst = -1;
+  struct tm tTgt = {0};
+  tTgt.tm_year = targetY - 1900;
+  tTgt.tm_mon  = targetM - 1;
+  tTgt.tm_mday = targetD;
+  tTgt.tm_hour = 12; tTgt.tm_min = 0; tTgt.tm_sec = 0; tTgt.tm_isdst = -1;
+  time_t nowSec = mktime(&tNow);
+  time_t tgtSec = mktime(&tTgt);
+  if (nowSec <= 0 || tgtSec <= 0) return -999;
+  return (int)lround(difftime(tgtSec, nowSec) / 86400.0);
+}
+
+static bool getActiveCountdown(String &label, int &daysOut, uint16_t &accent) {
+  if (cfgCdMode == "off") return false;
+  int yr = tmNow.tm_year + 1900;
+  int mo = tmNow.tm_mon + 1;
+  int dy = tmNow.tm_mday;
+
+  auto pickCustom = [&]() -> bool {
+    if (cfgCdDate.length() != 10 || cfgCdDate[4] != '-' || cfgCdDate[7] != '-') return false;
+    int cy = cfgCdDate.substring(0, 4).toInt();
+    int cm = cfgCdDate.substring(5, 7).toInt();
+    int cd = cfgCdDate.substring(8, 10).toInt();
+    int dl = cdDaysUntil(cy, cm, cd);
+    if (dl < 0 || dl > 999) return false;
+    label  = cfgCdLabel.length() ? cfgCdLabel : "EVENT";
+    daysOut = dl;
+    accent = dma->color565(90, 220, 255);
+    return true;
+  };
+
+  if (cfgCdMode == "xmas") {
+    int dl = cdDaysUntil(yr, 12, 24);
+    if (dl < 0) dl = cdDaysUntil(yr + 1, 12, 24);
+    label = "XMAS"; daysOut = dl;
+    accent = dma->color565(255, 110, 120);
+    return true;
+  }
+  if (cfgCdMode == "newyear") {
+    int dl = cdDaysUntil(yr + 1, 1, 1);
+    label = String(yr + 1); daysOut = dl;
+    accent = dma->color565(255, 220, 90);
+    return true;
+  }
+  if (cfgCdMode == "custom") {
+    return pickCustom();
+  }
+  // "auto": Dec 1-24 -> XMAS, Dec 25-31 -> New Year, else custom if set & future
+  if (mo == 12 && dy <= 24) {
+    label = "XMAS"; daysOut = 24 - dy;
+    accent = dma->color565(255, 110, 120);
+    return true;
+  }
+  if (mo == 12 && dy >= 25) {
+    label = String(yr + 1); daysOut = cdDaysUntil(yr + 1, 1, 1);
+    accent = dma->color565(255, 220, 90);
+    return true;
+  }
+  return pickCustom();
+}
+
+static bool drawNewYearsEveFinale() {
+  if (cfgCdMode == "off") return false;
+  bool isLastMin = (tmNow.tm_mon == 11 && tmNow.tm_mday == 31 && tmNow.tm_hour == 23 && tmNow.tm_min == 59);
+  bool isNewYear = (tmNow.tm_mon == 0  && tmNow.tm_mday == 1  && tmNow.tm_hour == 0  && tmNow.tm_min < 2);
+  if (!isLastMin && !isNewYear) return false;
+
+  dma->fillScreen(0);
+  drawFirework(12, 16, frameNo,      dma->color565(255, 120, 160), dma->color565(255, 220, 100));
+  drawFirework(52, 20, frameNo + 25, dma->color565(120, 210, 255), dma->color565(190, 150, 255));
+  if (isLastMin) {
+    int left = 60 - tmNow.tm_sec;
+    char cb[8];
+    snprintf(cb, sizeof(cb), "%d", left);
+    dma->setTextWrap(false);
+    dma->setTextSize(3);
+    int tw = (int)strlen(cb) * 18;
+    dma->setTextColor(left <= 10 ? dma->color565(255, 90, 90) : dma->color565(255, 230, 110));
+    dma->setCursor((PANEL_W - tw) / 2, 22);
+    dma->print(cb);
+    dma->setTextSize(1);
+    dma->setTextColor(dma->color565(190, 200, 220));
+    String yrStr = String(tmNow.tm_year + 1901);
+    int yw = yrStr.length() * 6;
+    dma->setCursor((PANEL_W - yw) / 2, 50);
+    dma->print(yrStr);
+  } else {
+    drawFirework(32, 46, frameNo + 47, dma->color565(150, 255, 170), dma->color565(255, 220, 100));
+    String l1 = (cfgLang == 1) ? "FROHES" : "HAPPY";
+    String l2 = (cfgLang == 1) ? "NEUES!" : "NEW YEAR!";
+    dma->setTextWrap(false);
+    dma->setTextSize(1);
+    dma->setTextColor(dma->color565(255, 230, 110));
+    dma->setCursor((PANEL_W - (int)l1.length() * 6) / 2, 22);
+    dma->print(l1);
+    dma->setCursor((PANEL_W - (int)l2.length() * 6) / 2, 33);
+    dma->print(l2);
+    String yrStr = String(tmNow.tm_year + 1900);
+    dma->setTextColor(dma->color565(120, 220, 255));
+    dma->setCursor((PANEL_W - (int)yrStr.length() * 6) / 2, 46);
+    dma->print(yrStr);
+  }
+  dma->flipDMABuffer();
+  return true;
+}
+
+static void drawCountdownStrip() {
+  String lbl;
+  int days = 0;
+  uint16_t col = 0;
+  if (!getActiveCountdown(lbl, days, col)) return;
+  String txt;
+  if (days == 0)      txt = lbl + (cfgLang == 1 ? ": HEUTE!" : ": TODAY!");
+  else if (days == 1) txt = lbl + (cfgLang == 1 ? ": MORGEN!" : ": 1d");
+  else                txt = lbl + " " + String(days) + (cfgLang == 1 ? "T" : "d");
+
+  int w = getUTF8TextWidth(txt, 1, true);
+  if (w > PANEL_W - 2) {
+    int keep = (lbl.length() > 6) ? 6 : lbl.length();
+    lbl = lbl.substring(0, keep);
+    txt = (days == 0) ? (lbl + "!") : (lbl + " " + String(days) + (cfgLang == 1 ? "T" : "d"));
+    w = getUTF8TextWidth(txt, 1, true);
+  }
+  int x = (PANEL_W - w) / 2;
+  if (x < 1) x = 1;
+  dma->fillRect(max(0, x - 2), 19, min(PANEL_W, w + 4), 7, 0);
+  dma->setTextColor(col);
+  drawUTF8Text(x, 20, txt, 1, true);
+}
+
 void renderClock() {
   frameNo++;
+  if (drawNewYearsEveFinale()) return;
   dma->fillScreen(0);      // safe: writing to back buffer, DMA scans front buffer
   drawWeatherBg();
   char buf[20];
@@ -1219,6 +1353,7 @@ void renderClock() {
       drawCalendarEventsOnScene(frameNo);
     } else {
       drawAmbient();
+      drawCountdownStrip();
     }
   } else if (timerRunning && haTimer.showNight) {
     drawCompactTimerOverlay(frameNo);
