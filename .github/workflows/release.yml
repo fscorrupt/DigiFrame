@@ -30,6 +30,28 @@ jobs:
           ref: ${{ github.event.release.tag_name || '' }}
           fetch-depth: 0
 
+      - name: Resolve release tag
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          TAG="${EVENT_TAG:-$INPUT_TAG}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --json tagName -q .tagName)
+          fi
+          test -n "$TAG"
+          VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp FW_VERSION from release tag
+        run: |
+          VER="${{ steps.rel.outputs.version }}"
+          sed -i -E "s/^#define FW_VERSION \".*\"/#define FW_VERSION \"${VER}\"/" firmware/DigiFrame/config.h
+          grep '^#define FW_VERSION' firmware/DigiFrame/config.h
+
       - name: Install arduino-cli
         uses: arduino/setup-arduino-cli@v2
 
@@ -49,20 +71,6 @@ jobs:
 
       - name: Compile
         run: arduino-cli compile --fqbn "$FQBN" --output-dir build firmware/DigiFrame
-
-      - name: Resolve release tag
-        id: rel
-        env:
-          GH_TOKEN: ${{ github.token }}
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-          EVENT_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          TAG="${EVENT_TAG:-$INPUT_TAG}"
-          if [ -z "$TAG" ]; then
-            TAG=$(gh release view --json tagName -q .tagName)
-          fi
-          test -n "$TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Assemble release binaries
         run: |
