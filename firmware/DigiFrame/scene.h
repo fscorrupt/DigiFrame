@@ -1510,6 +1510,15 @@ void drawWeatherBg() {
         int sy = prng8(i * 7 + 29) % PANEL_H;
         if (((frameNo / 7) + i) % 9 < 5) dma->drawPixel(sx, sy, DIMSTAR);
       }
+      // occasional shooting star (Sternschnuppe)
+      uint32_t st = frameNo % 260;
+      if (st < 18) {
+        int sx = 54 - (int)st * 3;
+        int sy = 4 + (int)st;
+        dma->drawPixel(sx, sy, dma->color565(210, 220, 255));
+        dma->drawPixel(sx + 2, sy - 1, dma->color565(120, 130, 175));
+        dma->drawPixel(sx + 4, sy - 2, dma->color565(55, 65, 95));
+      }
     } else {
       // sunny day: an occasional wandering golden sparkle
       if ((frameNo / 4) % 3 == 0) {
@@ -1519,6 +1528,21 @@ void drawWeatherBg() {
       }
     }
   } else if (code <= 3) {                       // ---- cloudy ----
+    // subtle pastel rainbow arc on partly-sunny days (periodically)
+    if (!night && code == 1 && ((frameNo / 300) % 2 == 0)) {
+      static const uint16_t rb[5] = { 0x3800, 0x31E0, 0x33E0, 0x01C0, 0x0010 }; // very dim R/O/Y/G/B
+      for (int band = 0; band < 5; band++) {
+        int r = 34 - band;
+        for (int a = -24; a <= 24; a += 2) {
+          int rx = 32 + a;
+          int sq = r * r - a * a;
+          if (sq > 0) {
+            int ry = 36 - (int)sqrtf((float)sq);
+            if (ry >= 18 && ry < PANEL_H) dma->drawPixel(rx, ry, rb[band]);
+          }
+        }
+      }
+    }
     // three cloud shadows drifting at different speeds/heights
     for (int c = 0; c < 3; c++) {
       int cx = PANEL_W + 10 - (int)((frameNo / (10 + c * 4) + c * 17) % 94);
@@ -1540,20 +1564,37 @@ void drawWeatherBg() {
       int ry = (int)((frameNo / speed + prng8(k * 31)) % 66) - 2;
       dma->drawPixel(rx, ry, DIMRAIN);
       if (heavy) dma->drawPixel(rx, ry - 1, DIMRAIN);      // streaks
+      if (ry >= 62 && ry <= 63) {                          // tiny splash at ground
+        dma->drawPixel(rx - 1, 62, DIMRAIN);
+        dma->drawPixel(rx + 1, 62, DIMRAIN);
+      }
     }
   } else if (code <= 86) {                      // ---- snow ----
+    // soft accumulated snow drift at very bottom edge
+    for (int sx = 0; sx < PANEL_W; sx++) {
+      int h = (prng8(sx * 7 + 1) % 3 == 0) ? 2 : 1;
+      dma->drawFastVLine(sx, PANEL_H - h, h, dma->color565(55, 62, 76));
+    }
     for (int k = 0; k < 14; k++) {
       int ry = (int)((frameNo / 4 + prng8(k * 17)) % PANEL_H);
       int rx = (prng8(k * 23 + 5) + ((frameNo / 10 + k) % 2)) % PANEL_W;
       dma->drawPixel(rx, ry, DIMSNOW);
+      if (k % 5 == 0) {
+        dma->drawPixel(rx - 1, ry, dma->color565(45, 50, 60));
+        dma->drawPixel(rx + 1, ry, dma->color565(45, 50, 60));
+      }
     }
   } else {                                       // ---- thunderstorm ----
+    bool boltNow = (prng8((uint16_t)(frameNo / 5)) % 9 == 0);
+    if (boltNow) {                               // brief soft sky flash behind clock
+      dma->fillRect(0, 0, PANEL_W, 18, dma->color565(26, 28, 46));
+    }
     for (int k = 0; k < 18; k++) {               // driving rain
       int rx = (prng8(k * 13 + 7) + k * 5) % PANEL_W;
       int ry = (int)((frameNo + prng8(k * 31)) % 66) - 2;
       dma->drawPixel(rx, ry, DIMRAIN);
     }
-    if (prng8((uint16_t)(frameNo / 5)) % 9 == 0) {  // frequent flashes         // zig-zag bolt
+    if (boltNow) {                               // zig-zag bolt
       int bx = 8 + prng8((uint16_t)(frameNo / 5) + 9) % 48;
       for (int y = 0; y < 20; y += 2) {
         dma->drawPixel(bx + ((y / 2) % 2), 6 + y, FLASH);
