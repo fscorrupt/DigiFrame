@@ -1191,27 +1191,27 @@ static bool getActiveCountdown(String &label, int &daysOut, uint16_t &accent) {
   if (cfgCdMode == "xmas") {
     int dl = cdDaysUntil(yr, 12, 24);
     if (dl < 0) dl = cdDaysUntil(yr + 1, 12, 24);
-    label = "XMAS"; daysOut = dl;
+    label = (cfgLang == 1) ? "Weihnachten" : "Christmas"; daysOut = dl;
     accent = dma->color565(255, 110, 120);
     return true;
   }
   if (cfgCdMode == "newyear") {
     int dl = cdDaysUntil(yr + 1, 1, 1);
-    label = String(yr + 1); daysOut = dl;
+    label = (cfgLang == 1) ? ("Neujahr " + String(yr + 1)) : ("New Year " + String(yr + 1)); daysOut = dl;
     accent = dma->color565(255, 220, 90);
     return true;
   }
   if (cfgCdMode == "custom") {
     return pickCustom();
   }
-  // "auto": Dec 1-24 -> XMAS, Dec 25-31 -> New Year, else custom if set & future
+  // "auto": Dec 1-24 -> Christmas, Dec 25-31 -> New Year, else custom if set & future
   if (mo == 12 && dy <= 24) {
-    label = "XMAS"; daysOut = 24 - dy;
+    label = (cfgLang == 1) ? "Weihnachten" : "Christmas"; daysOut = 24 - dy;
     accent = dma->color565(255, 110, 120);
     return true;
   }
   if (mo == 12 && dy >= 25) {
-    label = String(yr + 1); daysOut = cdDaysUntil(yr + 1, 1, 1);
+    label = (cfgLang == 1) ? ("Neujahr " + String(yr + 1)) : ("New Year " + String(yr + 1)); daysOut = cdDaysUntil(yr + 1, 1, 1);
     accent = dma->color565(255, 220, 90);
     return true;
   }
@@ -1263,28 +1263,56 @@ static bool drawNewYearsEveFinale() {
   return true;
 }
 
+static void drawMiniTree(int x, int y, uint32_t f) {
+  uint16_t g = dma->color565(50, 200, 90);
+  uint16_t t = dma->color565(150, 95, 50);
+  uint16_t s = ((f / 6) % 2) ? dma->color565(255, 230, 90) : dma->color565(255, 180, 50);
+  dma->drawPixel(x + 2, y, s);                 // star on top
+  dma->drawFastHLine(x + 1, y + 1, 3, g);
+  dma->drawFastHLine(x + 1, y + 2, 3, g);
+  dma->drawFastHLine(x,     y + 3, 5, g);
+  dma->drawPixel(x + 1, y + 2, dma->color565(255, 80, 90));   // tiny ornament
+  dma->drawPixel(x + 3, y + 3, dma->color565(90, 200, 255));  // tiny ornament
+  dma->drawPixel(x + 2, y + 4, t);             // trunk
+}
+
 static void drawCountdownStrip() {
   String lbl;
   int days = 0;
   uint16_t col = 0;
   if (!getActiveCountdown(lbl, days, col)) return;
-  String txt;
-  if (days == 0)      txt = lbl + (cfgLang == 1 ? ": HEUTE!" : ": TODAY!");
-  else if (days == 1) txt = lbl + (cfgLang == 1 ? ": MORGEN!" : ": 1d");
-  else                txt = lbl + " " + String(days) + (cfgLang == 1 ? "T" : "d");
 
-  int w = getUTF8TextWidth(txt, 1, true);
-  if (w > PANEL_W - 2) {
-    int keep = (lbl.length() > 6) ? 6 : lbl.length();
-    lbl = lbl.substring(0, keep);
-    txt = (days == 0) ? (lbl + "!") : (lbl + " " + String(days) + (cfgLang == 1 ? "T" : "d"));
-    w = getUTF8TextWidth(txt, 1, true);
+  String line1 = lbl;
+  String line2;
+  if (days == 0)      line2 = (cfgLang == 1) ? "Heute!" : "Today!";
+  else if (days == 1) line2 = (cfgLang == 1) ? "Morgen!" : "Tomorrow!";
+  else                line2 = (cfgLang == 1) ? ("noch " + String(days) + " Tage!") : ("in " + String(days) + " days!");
+
+  bool isXmas = (lbl == "Weihnachten" || lbl == "Christmas");
+  int iconW = isXmas ? 7 : 0;
+
+  int w1 = getUTF8TextWidth(line1, 1, true) + iconW;
+  int w2 = getUTF8TextWidth(line2, 1, true);
+  int maxW = max(w1, w2);
+  int bx = (PANEL_W - maxW) / 2;
+  if (bx < 1) bx = 1;
+
+  // Clean dark backing so text is crisp over ambient clouds/stars
+  dma->fillRect(max(0, bx - 2), 19, min(PANEL_W, maxW + 4), 14, 0);
+
+  int x1 = (PANEL_W - w1) / 2;
+  if (x1 < 1) x1 = 1;
+  if (isXmas) {
+    drawMiniTree(x1, 20, frameNo);
+    x1 += iconW;
   }
-  int x = (PANEL_W - w) / 2;
-  if (x < 1) x = 1;
-  dma->fillRect(max(0, x - 2), 19, min(PANEL_W, w + 4), 7, 0);
   dma->setTextColor(col);
-  drawUTF8Text(x, 20, txt, 1, true);
+  drawUTF8Text(x1, 20, line1, 1, true);
+
+  int x2 = (PANEL_W - w2) / 2;
+  if (x2 < 1) x2 = 1;
+  dma->setTextColor(dma->color565(245, 248, 255));
+  drawUTF8Text(x2, 27, line2, 1, true);
 }
 
 void renderClock() {
