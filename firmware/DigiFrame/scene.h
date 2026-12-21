@@ -1350,7 +1350,13 @@ void renderClock() {
         drawCompactTimerOverlay(frameNo);
       }
     } else if (hasCal) {
-      drawCalendarEventsOnScene(frameNo);
+      String cdLbl; int cdDays = 0; uint16_t cdCol = 0;
+      if (getActiveCountdown(cdLbl, cdDays, cdCol) && ((millis() / 6000UL) % 3 == 2)) {
+        drawAmbient();
+        drawCountdownStrip();
+      } else {
+        drawCalendarEventsOnScene(frameNo);
+      }
     } else {
       drawAmbient();
       drawCountdownStrip();
