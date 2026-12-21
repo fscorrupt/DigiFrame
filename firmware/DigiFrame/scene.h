@@ -16,7 +16,8 @@ int      prevHour       = -1;
 
 /* ---- scene-event director: one playful thing happens at a time ---- */
 enum SceneEvent { SCN_NONE, SCN_CRITTER, SCN_CHASE, SCN_DUO,
-                  SCN_BIKE, SCN_F1, SCN_ROCKET, SCN_HERO };
+                  SCN_BIKE, SCN_F1, SCN_ROCKET, SCN_HERO,
+                  SCN_DBZ, SCN_WIZARD };
 SceneEvent sceneEvent    = SCN_NONE;
 int        sceneX        = -16;
 int        sceneX2       = 0;
@@ -278,9 +279,54 @@ void sprBuddy(int x, int y, uint32_t f, bool acting) {
   if (!hop) { dma->drawPixel(x + 2, y, bd); dma->drawPixel(x + 5, y, bd); }
 }
 
+void sprFox(int x, int y, uint32_t f, bool acting) {
+  // Fennec fox (Wüstenfuchs): warm sandy fur, cream belly/tail-tip, HUGE ears
+  uint16_t fur   = dma->color565(245, 185, 115);
+  uint16_t dark  = dma->color565(200, 125, 65);
+  uint16_t cream = dma->color565(255, 242, 218);
+  uint16_t earIn = dma->color565(255, 145, 155);
+  uint16_t eye   = dma->color565(30, 20, 20);
+  int hop = acting ? ((f / 3) % 2) : 0;
+  int earWig = acting ? (((f / 2) % 2) ? 1 : 0) : 0;
+  y -= hop;
+
+  // Fluffy tail with cream tip
+  int tw = (f / 5) % 2;
+  dma->drawFastHLine(x - 3, y - 3 - tw, 3, fur);
+  dma->drawPixel(x - 4, y - 4 - tw, cream);
+  dma->drawPixel(x - 3, y - 4 - tw, fur);
+
+  // Body & cream chest
+  dma->fillRect(x, y - 4, 6, 3, fur);
+  dma->drawPixel(x + 5, y - 3, cream);
+  dma->drawPixel(x + 5, y - 2, cream);
+
+  // Head & pointed snout (facing right)
+  dma->fillRect(x + 4, y - 7, 5, 4, fur);
+  dma->drawPixel(x + 9, y - 5, cream);           // muzzle
+  dma->drawPixel(x + 10, y - 5, eye);            // tiny dark nose
+  dma->drawPixel(x + 7, y - 6, eye);             // eye
+
+  // Signature HUGE Fennec ears
+  dma->drawFastVLine(x + 4, y - 11 + earWig, 4, dark);
+  dma->drawFastVLine(x + 5, y - 10 + earWig, 3, earIn);
+  dma->drawFastVLine(x + 7, y - 11, 4, dark);
+  dma->drawFastVLine(x + 8, y - 10, 3, earIn);
+
+  // Legs
+  bool step = acting ? false : ((f / 5) % 2);
+  dma->drawPixel(step ? x + 1 : x,     y - 1, dark);
+  dma->drawPixel(step ? x + 1 : x,     y,     fur);
+  dma->drawPixel(step ? x + 4 : x + 5, y - 1, dark);
+  dma->drawPixel(step ? x + 4 : x + 5, y,     fur);
+
+  if (acting && (f / 4) % 2 == 0)
+    drawHeart(x + 11, y - 10, dma->color565(255, 110, 150));
+}
+
 SpriteFn SPRITES[] = { sprBunny, sprPenguin, sprFrog, sprGhost,
-                       sprDuck, sprRobot, sprBuddy };
-const int NUM_SPRITES = 7;
+                       sprDuck, sprRobot, sprBuddy, sprFox };
+const int NUM_SPRITES = 8;
 
 /* ---------- flutter friend: butterfly (day) / firefly (night) ---------- */
 void drawFlutter(int x, int y, uint32_t f, bool night) {
@@ -355,6 +401,84 @@ void drawHero(int x, int y, uint32_t f) {
   dma->fillRect(x, y - 9, 4, 1, mask);                // mask band
   dma->drawPixel(x + 5, y - 5, skin);                // forward arm (flying pose)
   dma->drawPixel(x + 1, y, suit); dma->drawPixel(x + 3, y, suit);  // legs trailing
+}
+
+/* ---------- Dragon Ball Easter Egg: golden cloud + spiky fighter ---------- */
+void drawNimbus(int x, int y, uint32_t f) {
+  uint16_t cloud  = dma->color565(255, 225, 80);
+  uint16_t cloud2 = dma->color565(255, 185, 45);
+  uint16_t gi     = dma->color565(255, 115, 20);
+  uint16_t belt   = dma->color565(45, 105, 225);
+  uint16_t skin   = dma->color565(255, 210, 170);
+  bool ssj = ((f / 6) % 4) == 0;                 // brief golden aura flash
+  uint16_t hair   = ssj ? dma->color565(255, 240, 80) : dma->color565(25, 25, 35);
+  int bob = (int)(sinf(f / 5.0f) * 1.5f);
+  y += bob;
+
+  // Flying golden cloud + sparkle trail
+  dma->fillRoundRect(x, y, 10, 3, 1, cloud);
+  dma->fillRect(x + 2, y - 1, 6, 1, cloud);
+  dma->drawFastHLine(x - 3, y + 1, 3, cloud2);
+  if ((f / 2) % 2) dma->drawPixel(x - 5, y, cloud);
+  else             dma->drawPixel(x - 6, y + 2, cloud2);
+
+  // Tiny fighter in orange gi + spiky hair
+  dma->fillRect(x + 3, y - 5, 4, 4, gi);
+  dma->drawFastHLine(x + 3, y - 2, 4, belt);
+  dma->fillRect(x + 3, y - 8, 4, 3, skin);
+  dma->drawFastHLine(x + 2, y - 9, 6, hair);
+  dma->drawPixel(x + 3, y - 10, hair);
+  dma->drawPixel(x + 5, y - 11, hair);
+  dma->drawPixel(x + 7, y - 10, hair);
+
+  // Glowing dragon ball orbiting ahead
+  int bx = x + 13;
+  int by = y - 5 + ((f / 4) % 3) - 1;
+  dma->fillCircle(bx, by, 1, dma->color565(255, 165, 20));
+  dma->drawPixel(bx, by, dma->color565(255, 60, 30));
+  if (ssj) drawSpark(x + 5, y - 12, dma->color565(255, 245, 130));
+}
+
+/* ---------- Harry Potter Easter Egg: wizard on broom + golden snitch ---------- */
+void drawBroomWizard(int x, int y, uint32_t f) {
+  uint16_t stick   = dma->color565(145, 90, 45);
+  uint16_t bristle = dma->color565(220, 175, 85);
+  uint16_t cloak   = dma->color565(45, 45, 75);
+  uint16_t scarfR  = dma->color565(205, 35, 45);
+  uint16_t scarfG  = dma->color565(255, 210, 60);
+  uint16_t skin    = dma->color565(255, 210, 175);
+  uint16_t hair    = dma->color565(30, 25, 25);
+  uint16_t snitch  = dma->color565(255, 220, 60);
+  uint16_t wing    = dma->color565(245, 245, 255);
+  int bob = (int)(sinf(f / 6.0f) * 1.5f);
+  y += bob;
+
+  // Broomstick & bristles
+  dma->drawFastHLine(x, y, 11, stick);
+  dma->fillRect(x - 3, y - 1, 3, 3, bristle);
+  dma->drawPixel(x - 4, y - 1, bristle);
+  dma->drawPixel(x - 4, y + 1, bristle);
+
+  // Tiny wizard leaning forward + fluttering scarf
+  int rip = (f / 3) % 2;
+  dma->drawPixel(x - 1, y - 4 + rip, scarfR);
+  dma->drawPixel(x + 1, y - 4, scarfG);
+  dma->drawPixel(x + 2, y - 4, scarfR);
+  dma->fillRect(x + 3, y - 4, 4, 4, cloak);
+  dma->fillRect(x + 5, y - 7, 3, 3, skin);
+  dma->drawFastHLine(x + 5, y - 8, 3, hair);
+  dma->drawPixel(x + 8, y - 5, skin);            // hand holding broom
+
+  // Wand sparkle behind
+  if ((f / 3) % 3 == 0) drawSpark(x + 10, y - 3, dma->color565(130, 220, 255));
+
+  // Golden Snitch darting ahead
+  int sx = x + 15;
+  int sy = y - 5 + (int)(sinf(f / 3.0f) * 2.0f);
+  bool up = (f % 2) == 0;
+  dma->drawPixel(sx, sy, snitch);
+  dma->drawPixel(sx - 1, sy + (up ? -1 : 0), wing);
+  dma->drawPixel(sx + 1, sy + (up ? -1 : 0), wing);
 }
 
 /* ---------- persistent potted plant, a different bloom each day ---------- */
@@ -505,7 +629,7 @@ void drawCakeAndCat(uint32_t f) {
    (rows 19-40, just below the clock). No background block so it looks integrated.
    Only displays events for TODAY. ---------- */
 void drawCalendarEventsOnScene(uint32_t f) {
-  const int TOP = 19;
+  const int TOP = 19, BOT = 45;
   dma->setTextSize(1);
   dma->setTextWrap(false);
 
@@ -558,10 +682,27 @@ void drawCalendarEventsOnScene(uint32_t f) {
 
   int totalR = (numMulti > 0 ? 1 : 0) + numRowsUsed;
   int startY, step;
-  if (totalR == 1) { startY = TOP + 10; step = 8; }
-  else if (totalR == 2) { startY = TOP + 6; step = 8; }
+  if (totalR == 1) { startY = TOP + 10; step = 9; }
+  else if (totalR == 2) { startY = TOP + 5; step = 9; }
   else if (totalR == 3) { startY = TOP + 2; step = 8; }
   else { startY = TOP; step = 7; } // For 4 rows, 0 padding
+
+  // Clean subtle backing behind the calendar band so ambient clouds don't bleed behind text
+  int bandTop = max(TOP - 1, startY - 2);
+  int bandBot = min(BOT + 1, startY + (totalR - 1) * step + 7);
+  uint16_t ruleCol = dma->color565(26, 34, 52);
+  dma->fillRect(0, bandTop, PANEL_W, bandBot - bandTop, 0);
+  dma->drawFastHLine(2, bandTop, PANEL_W - 4, ruleCol);
+  dma->drawFastHLine(2, bandBot - 1, PANEL_W - 4, ruleCol);
+
+  auto isEventSoon = [&](const String &tStr) -> bool {
+    if (tStr.length() < 5 || tStr[2] != ':') return false;
+    int eh = tStr.substring(0, 2).toInt();
+    int em = tStr.substring(3, 5).toInt();
+    if (eh < 0 || eh > 23 || em < 0 || em > 59) return false;
+    int diff = (eh * 60 + em) - (tmp.tm_hour * 60 + tmp.tm_min);
+    return (diff >= 0 && diff <= 30);
+  };
 
   if (numMulti > 0) {
       multiY = startY;
@@ -578,8 +719,8 @@ void drawCalendarEventsOnScene(uint32_t f) {
       int frames[MAX_CALENDAR];
       int totalFrames = 0;
       for (int i = 0; i < numMulti; i++) {
-        int msgStartX = 1;
-        if (multiDay[i].time.length() > 0) msgStartX = 1 + (multiDay[i].time.length() * 4) + 2;
+        int msgStartX = 3;
+        if (multiDay[i].time.length() > 0) msgStartX = 3 + (multiDay[i].time.length() * 4) + 2;
         int namePx = PANEL_W - msgStartX;
         int width = getUTF8TextWidth(multiDay[i].msg, 1, true);
         if (width <= namePx) { frames[i] = 150; }
@@ -604,14 +745,19 @@ void drawCalendarEventsOnScene(uint32_t f) {
       uint16_t evColor = multiDay[eventIdx].colorHex.length()
                            ? hexToRGB565(multiDay[eventIdx].colorHex)
                            : theme.calTime;
-      int msgStartX = 1;
+      bool soon = isEventSoon(timeStr);
+      uint16_t rowBg = soon ? dma->color565(24, 18, 8) : 0;
+      if (soon) dma->fillRect(0, multiY - 1, PANEL_W, 7, rowBg);
+      dma->fillRect(0, multiY, 1, 5, evColor);
+      int msgStartX = 3;
       if (timeStr.length() > 0) {
+          uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
           dma->setFont(&TomThumb);
-          dma->setTextColor(theme.calTime);
-          dma->setCursor(1, multiY + 5);
+          dma->setTextColor(tCol);
+          dma->setCursor(3, multiY + 5);
           dma->print(timeStr);
           dma->setFont();
-          msgStartX = 1 + (timeStr.length() * 4) + 2;
+          msgStartX = 3 + (timeStr.length() * 4) + 2;
       }
       int namePx = PANEL_W - msgStartX;
       dma->setTextColor(evColor);
@@ -622,11 +768,13 @@ void drawCalendarEventsOnScene(uint32_t f) {
         int tick = local_f / 3;
         int scroll = constrain(tick - 20, 0, excess);
         drawUTF8Text(msgStartX - scroll, multiY, name, 1, true);
-        dma->fillRect(0, multiY, msgStartX, 8, 0);
+        dma->fillRect(0, multiY - 1, msgStartX, 7, rowBg);
+        dma->fillRect(0, multiY, 1, 5, evColor);
         if (timeStr.length() > 0) {
+          uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
           dma->setFont(&TomThumb);
-          dma->setTextColor(theme.calTime);
-          dma->setCursor(1, multiY + 5);
+          dma->setTextColor(tCol);
+          dma->setCursor(3, multiY + 5);
           dma->print(timeStr);
           dma->setFont();
         }
@@ -644,8 +792,8 @@ void drawCalendarEventsOnScene(uint32_t f) {
           int totalFrames = 0;
           for (int j = 0; j < cycleCount; j++) {
             int actualIdx = i + j;
-            int msgStartX = 1;
-            if (normal[actualIdx].time.length() > 0) msgStartX = 1 + (normal[actualIdx].time.length() * 4) + 2;
+            int msgStartX = 3;
+            if (normal[actualIdx].time.length() > 0) msgStartX = 3 + (normal[actualIdx].time.length() * 4) + 2;
             int namePx = PANEL_W - msgStartX;
             int width = getUTF8TextWidth(normal[actualIdx].msg, 1, true);
             if (width <= namePx) { frames[j] = 150; }
@@ -672,14 +820,19 @@ void drawCalendarEventsOnScene(uint32_t f) {
       uint16_t evColor = normal[eventIdx].colorHex.length()
                            ? hexToRGB565(normal[eventIdx].colorHex)
                            : theme.calTime;
-      int msgStartX = 1;
+      bool soon = isEventSoon(timeStr);
+      uint16_t rowBg = soon ? dma->color565(24, 18, 8) : 0;
+      if (soon) dma->fillRect(0, yStart - 1, PANEL_W, 7, rowBg);
+      dma->fillRect(0, yStart, 1, 5, evColor);
+      int msgStartX = 3;
       if (timeStr.length() > 0) {
+          uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
           dma->setFont(&TomThumb);
-          dma->setTextColor(theme.calTime);
-          dma->setCursor(1, yStart + 5);
+          dma->setTextColor(tCol);
+          dma->setCursor(3, yStart + 5);
           dma->print(timeStr);
           dma->setFont();
-          msgStartX = 1 + (timeStr.length() * 4) + 2;
+          msgStartX = 3 + (timeStr.length() * 4) + 2;
       }
       int namePx = PANEL_W - msgStartX;
       dma->setTextColor(evColor);
@@ -695,11 +848,13 @@ void drawCalendarEventsOnScene(uint32_t f) {
         }
         int scroll = constrain(tick - 20, 0, excess);
         drawUTF8Text(msgStartX - scroll, yStart, name, 1, true);
-        dma->fillRect(0, yStart, msgStartX, 8, 0);
+        dma->fillRect(0, yStart - 1, msgStartX, 7, rowBg);
+        dma->fillRect(0, yStart, 1, 5, evColor);
         if (timeStr.length() > 0) {
+          uint16_t tCol = soon && ((f / 8) % 2 == 0) ? dma->color565(255, 220, 120) : theme.calTime;
           dma->setFont(&TomThumb);
-          dma->setTextColor(theme.calTime);
-          dma->setCursor(1, yStart + 5);
+          dma->setTextColor(tCol);
+          dma->setCursor(3, yStart + 5);
           dma->print(timeStr);
           dma->setFont();
         }
@@ -770,15 +925,20 @@ void drawAmbient() {
   if (!night) {
     if (sceneEvent == SCN_NONE && millis() > nextSceneAt) {
       uint32_t r = esp_random() % 100;
-      if      (r < 45) sceneEvent = SCN_CRITTER;
-      else if (r < 55) sceneEvent = SCN_CHASE;
-      else if (r < 65) sceneEvent = SCN_DUO;
-      else if (r < 76) sceneEvent = SCN_BIKE;
-      else if (r < 87) sceneEvent = SCN_F1;
-      else if (r < 94) sceneEvent = SCN_ROCKET;
-      else             sceneEvent = SCN_HERO;
+      if      (r < 42) sceneEvent = SCN_CRITTER;
+      else if (r < 51) sceneEvent = SCN_CHASE;
+      else if (r < 59) sceneEvent = SCN_DUO;
+      else if (r < 68) sceneEvent = SCN_BIKE;
+      else if (r < 76) sceneEvent = SCN_F1;
+      else if (r < 83) sceneEvent = SCN_ROCKET;
+      else if (r < 89) sceneEvent = SCN_HERO;
+      else if (r < 95) sceneEvent = SCN_DBZ;
+      else             sceneEvent = SCN_WIZARD;
       sceneX = -16; sceneX2 = PANEL_W + 16; sceneActing = false; sceneActUntil = 0; duoPhase = 0;
-      activeSprite = (esp_random() % 2 == 0) ? -1 : (int)(esp_random() % NUM_SPRITES);
+      uint32_t sr = esp_random() % 100;
+      if (sr < 35)      activeSprite = -1;                           // cat
+      else if (sr < 60) activeSprite = 7;                            // favorite: Fennec fox!
+      else              activeSprite = (int)(esp_random() % NUM_SPRITES);
       sceneY = BOT;                                // rocket launch height
     }
 
@@ -859,6 +1019,18 @@ void drawAmbient() {
         sceneX += 2;
         if (sceneX > PANEL_W + 10) { sceneEvent = SCN_NONE;
           nextSceneAt = millis() + (30000UL + esp_random() % 30000UL); }
+        break;
+      case SCN_DBZ:
+        drawNimbus(sceneX, TOP + 12, frameNo);
+        sceneX += 2;
+        if (sceneX > PANEL_W + 14) { sceneEvent = SCN_NONE;
+          nextSceneAt = millis() + (32000UL + esp_random() % 30000UL); }
+        break;
+      case SCN_WIZARD:
+        drawBroomWizard(sceneX, TOP + 11, frameNo);
+        sceneX += 2;
+        if (sceneX > PANEL_W + 14) { sceneEvent = SCN_NONE;
+          nextSceneAt = millis() + (32000UL + esp_random() % 30000UL); }
         break;
       default: break;
     }
@@ -1098,17 +1270,28 @@ void triggerSceneEventByName(const String &rawName) {
   sceneX = -16; sceneX2 = PANEL_W + 16; sceneActing = false; sceneActUntil = 0; duoPhase = 0;
   sceneY = 45;
   activeSprite = -1;
-  if      (nm == "cat")    { sceneEvent = SCN_CRITTER; activeSprite = -1; }
-  else if (nm == "chase")  { sceneEvent = SCN_CHASE; }
-  else if (nm == "duo")    { sceneEvent = SCN_DUO; }
-  else if (nm == "bike")   { sceneEvent = SCN_BIKE; }
-  else if (nm == "f1")     { sceneEvent = SCN_F1; }
-  else if (nm == "rocket") { sceneEvent = SCN_ROCKET; }
-  else if (nm == "hero")   { sceneEvent = SCN_HERO; }
+  if      (nm == "cat")        { sceneEvent = SCN_CRITTER; activeSprite = -1; }
+  else if (nm == "fox")        { sceneEvent = SCN_CRITTER; activeSprite = 7; }
+  else if (nm == "bunny")      { sceneEvent = SCN_CRITTER; activeSprite = 0; }
+  else if (nm == "penguin")    { sceneEvent = SCN_CRITTER; activeSprite = 1; }
+  else if (nm == "frog")       { sceneEvent = SCN_CRITTER; activeSprite = 2; }
+  else if (nm == "ghost")      { sceneEvent = SCN_CRITTER; activeSprite = 3; }
+  else if (nm == "duck")       { sceneEvent = SCN_CRITTER; activeSprite = 4; }
+  else if (nm == "robot")      { sceneEvent = SCN_CRITTER; activeSprite = 5; }
+  else if (nm == "buddy")      { sceneEvent = SCN_CRITTER; activeSprite = 6; }
+  else if (nm == "chase")      { sceneEvent = SCN_CHASE; }
+  else if (nm == "duo")        { sceneEvent = SCN_DUO; }
+  else if (nm == "bike")       { sceneEvent = SCN_BIKE; }
+  else if (nm == "f1")         { sceneEvent = SCN_F1; }
+  else if (nm == "rocket")     { sceneEvent = SCN_ROCKET; }
+  else if (nm == "hero")       { sceneEvent = SCN_HERO; }
+  else if (nm == "dragonball") { sceneEvent = SCN_DBZ; }
+  else if (nm == "wizard")     { sceneEvent = SCN_WIZARD; }
   else {
-    SceneEvent opts[] = { SCN_CRITTER, SCN_CHASE, SCN_DUO, SCN_BIKE, SCN_F1, SCN_ROCKET, SCN_HERO };
-    sceneEvent = opts[esp_random() % 7];
-    activeSprite = (esp_random() % 2 == 0) ? -1 : (int)(esp_random() % NUM_SPRITES);
+    SceneEvent opts[] = { SCN_CRITTER, SCN_CHASE, SCN_DUO, SCN_BIKE, SCN_F1,
+                          SCN_ROCKET, SCN_HERO, SCN_DBZ, SCN_WIZARD };
+    sceneEvent = opts[esp_random() % 9];
+    activeSprite = (esp_random() % 3 == 0) ? 7 : ((esp_random() % 2 == 0) ? -1 : (int)(esp_random() % NUM_SPRITES));
   }
   if (mode != MODE_SETUP && mode != MODE_CELEBRATE) {
     closeGif();

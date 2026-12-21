@@ -55,9 +55,9 @@ The entire on-device UI runs from ESP32 PROGMEM with zero external CDN dependenc
 | **Status Indicator Dots** | — | **4 corner 2×2 px dots** (`indicator/1..4`) with solid/blink & optional Night Mode visibility |
 | **Timers, Widgets & Pages** | — | **Compact Clock-Overlay Timer (`timer`)**, **Live Progress Widget** (`widget`) & **rotating carousel pages** (`page`) |
 | **Live 64×64 Image Push** | — | **`POST /api/raw` & `/api/image`** (8192-byte RGB565 + caption + TTL + wake) |
-| **Calendar Overlay** | — | **Up to 20 multi-day, timed & per-event color-coded HA calendar events** (`POST /api/calendar`) |
+| **Calendar Overlay** | — | **Up to 20 multi-day, timed & per-event color-coded HA calendar events** (`POST /api/calendar`) with clean backing strip, accent bar & `<30 min` highlight |
 | **Local HA Weather / Temp** | Open-Meteo only | **City Search (Geocoding)** + **HA sensor override (`sensors`)** & **alternating outdoor/indoor footer** |
-| **UTF-8 & Pixel-Art Emojis** | ASCII only | **CP437 umlauts (`Ä Ö Ü ä ö ü ß °`) + 24 built-in 8×8 emojis** (incl. 14 smart-home icons) + multiline pagination |
+| **UTF-8 & Pixel-Art Emojis** | ASCII only | **Aligned 3×5 tiny & CP437 umlauts (`Ä Ö Ü ä ö ü ß °`) + crisp tiny `e` + 24 built-in 8×8 emojis** (incl. 14 smart-home icons) + multiline pagination |
 | **Themes & Localization** | Fixed colors, EN only, 12h, fixed TZ offset | **8 Theme Presets**, 7 color pickers, **EN/DE**, 12/24h, **automatic POSIX DST timezones** |
 | **Night Mode & Display Off** | Fixed single schedule (min brightness 1) | **2 independent weekday schedules**, HA override + **full panel blanking** (`light.digiframe_display`) |
 | **Hardware Panel Tuning** | Compile-time rotation/color tweaks | **Runtime rotation (`0/90/180/270°`), 6 RGB orders & `3–8` bit color depth** + **JSON Config Backup/Restore** + **GitHub Update Check** |

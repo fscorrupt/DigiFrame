@@ -150,7 +150,7 @@ Once MQTT is enabled, DigiFrame registers the following entities under one devic
 | `text.digiframe_message` | Text | Scroll text (also updates banner during Celebrate mode) |
 | `select.digiframe_play_gif` | Select | Play any uploaded `.gif` or `Off` to stop |
 | `select.digiframe_theme_preset` | Select | `Custom`, `Pastel`, `Cyberpunk`, `Warm`, `Ocean`, `Forest`, `Alarm`, `Christmas` |
-| `select.digiframe_scene_event` | Select | Trigger `Random`, `Cat`, `Chase`, `Duo`, `Bike`, `F1`, `Rocket`, `Hero` |
+| `select.digiframe_scene_event` | Select | Trigger `Random`, `Fox`, `Cat`, `Bunny`, `Penguin`, `Frog`, `Ghost`, `Duck`, `Robot`, `Buddy`, `Chase`, `Duo`, `Bike`, `F1`, `Rocket`, `Hero`, `DragonBall`, `Wizard` |
 | `switch.digiframe_random_cameos` | Switch | Toggle random character GIF cameos |
 | `button.digiframe_celebrate` | Button | Start celebration mode |
 | `button.digiframe_back_to_clock` | Button | Clear alerts/widgets and return to clock |

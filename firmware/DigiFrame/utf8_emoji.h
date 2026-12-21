@@ -4,6 +4,38 @@
 #include <Arduino.h>
 #include <Fonts/TomThumb.h>
 
+// Compact 3x5 glyphs matching TomThumb metrics (baseline y+5, xAdvance=4)
+// for German umlauts, sharp S, and degree symbol when isTiny==true.
+const uint8_t TinyUmlautBitmaps[] PROGMEM = {
+  0xAA, 0xFA,       /* 0x20 Ä */
+  0xA3, 0xDE,       /* 0x21 Ö */
+  0xA2, 0xDE,       /* 0x22 Ü */
+  0xA1, 0xDE,       /* 0x23 ä */
+  0xA1, 0x54,       /* 0x24 ö */
+  0xA2, 0xD6,       /* 0x25 ü */
+  0x77, 0x5D, 0x00, /* 0x26 ß */
+  0x55, 0x00,       /* 0x27 ° */
+  0x5E, 0x30        /* 0x28 e (cleaner 3x4 lowercase e) */
+};
+
+const GFXglyph TinyUmlautGlyphs[] PROGMEM = {
+  { 0, 3, 5, 4, 0, -5 },  /* 0x20 Ä */
+  { 2, 3, 5, 4, 0, -5 },  /* 0x21 Ö */
+  { 4, 3, 5, 4, 0, -5 },  /* 0x22 Ü */
+  { 6, 3, 5, 4, 0, -5 },  /* 0x23 ä */
+  { 8, 3, 5, 4, 0, -5 },  /* 0x24 ö */
+  { 10, 3, 5, 4, 0, -5 }, /* 0x25 ü */
+  { 12, 3, 6, 4, 0, -5 }, /* 0x26 ß */
+  { 15, 3, 3, 4, 0, -5 }, /* 0x27 ° */
+  { 17, 3, 4, 4, 0, -4 }  /* 0x28 e */
+};
+
+const GFXfont TinyUmlautFont PROGMEM = {
+  (uint8_t *)TinyUmlautBitmaps,
+  (GFXglyph *)TinyUmlautGlyphs,
+  0x20, 0x28, 6
+};
+
 const uint16_t EMOJI_HEART[64] PROGMEM = {
   0x0000, 0xF800, 0xF800, 0x0000, 0xF800, 0xF800, 0x0000, 0x0000, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0x0000, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0x0000, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0x0000, 0x0000, 0xF800, 0xF800, 0xF800, 0xF800, 0xF800, 0x0000, 0x0000, 0x0000, 0x0000, 0xF800, 0xF800, 0xF800, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xF800, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000
 };
@@ -161,9 +193,16 @@ int drawUTF8Text(int startX, int startY, const String &text, uint8_t text_size =
       y += 8 * text_size + (text_size > 1 ? 2 : 1);
       i += 1;
     } else if (c < 0x80) {
-      // 1-byte ASCII
-      dma->setCursor(x, y + yOffset);
-      dma->print((char)c);
+      // 1-byte ASCII (use cleaner 3x4 'e' in tiny mode)
+      if (isTiny && c == 'e') {
+        dma->setFont(&TinyUmlautFont);
+        dma->setCursor(x, y + yOffset);
+        dma->print((char)0x28);
+        dma->setFont(&TomThumb);
+      } else {
+        dma->setCursor(x, y + yOffset);
+        dma->print((char)c);
+      }
       x += charWidth * text_size;
       i += 1;
     } else if ((c & 0xE0) == 0xC0) {
@@ -175,23 +214,29 @@ int drawUTF8Text(int startX, int startY, const String &text, uint8_t text_size =
           dma->drawRGBBitmap(x, y, bmp, 8, 8);
           x += 9; // 8 px + 1 px spacing
         } else {
-          // German Umlauts -> CP437 mappings for standard Adafruit Font
+          // German Umlauts, sharp S & degree symbol
           uint8_t mapped_cp437 = 0;
-          if (cp == 0x00C4) mapped_cp437 = 0x8E; // Ä
-          else if (cp == 0x00D6) mapped_cp437 = 0x99; // Ö
-          else if (cp == 0x00DC) mapped_cp437 = 0x9A; // Ü
-          else if (cp == 0x00E4) mapped_cp437 = 0x84; // ä
-          else if (cp == 0x00F6) mapped_cp437 = 0x94; // ö
-          else if (cp == 0x00FC) mapped_cp437 = 0x81; // ü
-          else if (cp == 0x00DF) mapped_cp437 = 0xE1; // ß
-          else if (cp == 0x00B0) mapped_cp437 = 0xF8; // °
+          uint8_t tiny_glyph = 0;
+          if (cp == 0x00C4)      { mapped_cp437 = 0x8E; tiny_glyph = 0x20; } // Ä
+          else if (cp == 0x00D6) { mapped_cp437 = 0x99; tiny_glyph = 0x21; } // Ö
+          else if (cp == 0x00DC) { mapped_cp437 = 0x9A; tiny_glyph = 0x22; } // Ü
+          else if (cp == 0x00E4) { mapped_cp437 = 0x84; tiny_glyph = 0x23; } // ä
+          else if (cp == 0x00F6) { mapped_cp437 = 0x94; tiny_glyph = 0x24; } // ö
+          else if (cp == 0x00FC) { mapped_cp437 = 0x81; tiny_glyph = 0x25; } // ü
+          else if (cp == 0x00DF) { mapped_cp437 = 0xE1; tiny_glyph = 0x26; } // ß
+          else if (cp == 0x00B0) { mapped_cp437 = 0xF8; tiny_glyph = 0x27; } // °
 
           if (mapped_cp437) {
-            if (isTiny) dma->setFont();
-            dma->setCursor(x, y);
-            dma->print((char)mapped_cp437);
-            if (isTiny) dma->setFont(&TomThumb);
-            x += 6 * text_size;
+            if (isTiny) {
+              dma->setFont(&TinyUmlautFont);
+              dma->setCursor(x, y + yOffset);
+              dma->print((char)tiny_glyph);
+              dma->setFont(&TomThumb);
+            } else {
+              dma->setCursor(x, y);
+              dma->print((char)mapped_cp437);
+            }
+            x += charWidth * text_size;
           }
         }
       }
@@ -259,7 +304,7 @@ int getUTF8TextWidth(const String &text, uint8_t text_size = 1, bool isTiny = fa
           if (cp == 0x00C4 || cp == 0x00D6 || cp == 0x00DC ||
               cp == 0x00E4 || cp == 0x00F6 || cp == 0x00FC || cp == 0x00DF ||
               cp == 0x00B0) {
-              current_width += 6 * text_size;
+              current_width += charWidth * text_size;
           }
       }
       i += 2;

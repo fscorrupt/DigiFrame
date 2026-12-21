@@ -95,8 +95,11 @@ void mqttPublishDiscovery() {
   { JsonDocument d; d["name"] = "Scene Event"; d["uniq_id"] = mqttIdStr + "_scene";
     d["cmd_t"] = mqttBase + "/scene/set"; d["icon"] = "mdi:movie-open-star";
     JsonArray opts = d["options"].to<JsonArray>();
-    opts.add("Random"); opts.add("Cat"); opts.add("Chase"); opts.add("Duo");
+    opts.add("Random"); opts.add("Fox"); opts.add("Cat"); opts.add("Bunny");
+    opts.add("Penguin"); opts.add("Frog"); opts.add("Ghost"); opts.add("Duck");
+    opts.add("Robot"); opts.add("Buddy"); opts.add("Chase"); opts.add("Duo");
     opts.add("Bike"); opts.add("F1"); opts.add("Rocket"); opts.add("Hero");
+    opts.add("DragonBall"); opts.add("Wizard");
     mqttPubDisco("select", "scene", d); }
   { JsonDocument d; d["name"] = "Random Cameos"; d["uniq_id"] = mqttIdStr + "_cameos";
     d["cmd_t"] = mqttBase + "/cameos/set"; d["stat_t"] = mqttBase + "/cameos";
